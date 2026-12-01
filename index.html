@@ -82,6 +82,16 @@ const TAMANHO_ORBITA = 0.003; // tamanho das partículas dos anéis
 const MIN_PX_ORBITA = 1.2;   // tamanho mínimo no ecrã, em píxeis (é este que manda quando a árvore está pequena)
 const ESPESSURA_ANEL = 0.25; // 1 = anel solto como antes; mais baixo = partículas mais juntas
 const VISIVEIS_REPOUSO = 1.0; // fração de partículas visíveis em repouso (era 0.75)
+// Estabilidade em AR (se ainda tremer: baixa VEL_LENTA ou sobe TREMOR_ROT; se ficar "atrasada": sobe VEL_RAPIDA)
+const FILTRO_MIN_CF = 0.0001;  // filtro do MindAR: mais baixo = menos tremor
+const FILTRO_BETA = 0.01;      // filtro do MindAR: mais baixo = menos tremor, mais atraso (era 1000)
+const TREMOR_ROT = 2;          // graus: abaixo disto é tremor e quase não mexe
+const SALTO_ROT = 12;          // graus: acima disto é movimento real e segue depressa
+const TREMOR_POS = 0.01;       // fração da largura do marcador
+const SALTO_POS = 0.08;
+const VEL_LENTA = 0.6;         // velocidade de correção para tremores
+const VEL_RAPIDA = 8;          // velocidade de correção para movimentos reais
+const PAN_VERTICAL = false;    // true = os 2 dedos também arrastam a árvore para cima/baixo
 const MANTER_SO_ULTIMA = true; // true = ao encontrar outro target, a árvore anterior desaparece
 const CORES = [0xa6e06a, 0x3fc27f, 0x1f9e8a]; // 1.º = verde lima (anel de baixo); os outros só se usam se o modelo não tiver verdes
 const PERCENTIS_COPA = [0.6, 0.35, 0.8];      // que verde da copa usa cada anel a partir do 2.º (0 = mais escuro, 1 = mais claro)
@@ -465,17 +475,26 @@ const arvores = ARVORES.map(c => new Arvore(c));
 
 // ================= GESTOS =================
 // 1.º toque num anel = liga o áudio + dispersão; 2.º toque no mesmo anel = desliga. 1 dedo a arrastar = rodar (x e y).
-// 2 dedos = zoom (afastar/juntar) e rotação no 3.º eixo (rodar os dedos). Roda do rato = zoom.
+// 2 dedos = zoom (afastar/juntar), rotação no 3.º eixo (rodar os dedos) e arrastar (deslizar os dois dedos). Roda do rato = zoom.
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 function rodar(a, eixoMundo, ang) {
   const qp = a.raiz.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
   a.raiz.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(eixoMundo.clone().applyQuaternion(qp), ang));
 }
+// Arrastar a árvore no ecrã (2 dedos a deslizar em conjunto)
+const _w = new THREE.Vector3(), _c = new THREE.Vector3(), _cq = new THREE.Quaternion();
+function arrastar(a, cam, dxPx, dyPx) {
+  a.raiz.getWorldPosition(_w);
+  const dist = _w.distanceTo(cam.getWorldPosition(_c));
+  const mpp = 2 * dist * Math.tan(cam.fov * Math.PI / 360) / innerHeight;   // unidades do mundo por píxel
+  const v = new THREE.Vector3(dxPx * mpp, PAN_VERTICAL ? -dyPx * mpp : 0, 0).applyQuaternion(cam.getWorldQuaternion(_cq));
+  _w.add(v); a.raiz.parent.worldToLocal(_w); a.raiz.position.copy(_w);
+}
 function ligarGestos(cam, ativas) {
   const ray = new THREE.Raycaster(), nd = new THREE.Vector2(), P = new Map();
-  let cand = null, dentro = false, d0 = 1, a0 = 0;
+  let cand = null, dentro = false, d0 = 1, a0 = 0, mx0 = 0, my0 = 0;
   const eixo = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(cam.getWorldQuaternion(new THREE.Quaternion()));
-  const par = () => { const [a, b] = [...P.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, ang: Math.atan2(b.y - a.y, b.x - a.x) }; };
+  const par = () => { const [a, b] = [...P.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, ang: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
   addEventListener('pointerdown', e => {
     if (e.target.closest && e.target.closest('button')) return;
     P.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
@@ -485,7 +504,7 @@ function ligarGestos(cam, ativas) {
       ray.setFromCamera(nd, cam);
       for (const a of ativas()) { const z = a.zonaTocada(ray); if (z >= 0) { cand = { a, z }; break; } }
       dentro = ativas().some(a => a.dentro(ray));
-    } else if (P.size === 2) { const q = par(); d0 = q.d; a0 = q.ang; }
+    } else if (P.size === 2) { const q = par(); d0 = q.d; a0 = q.ang; mx0 = q.mx; my0 = q.my; }
   });
   addEventListener('pointermove', e => {
     const p = P.get(e.pointerId); if (!p) return;
@@ -496,8 +515,9 @@ function ligarGestos(cam, ativas) {
     } else if (P.size === 2) {
       const q = par(), fw = eixo(0, 0, -1);
       let d = q.ang - a0; d = Math.atan2(Math.sin(d), Math.cos(d));
-      ativas().forEach(a => { a.zoom = clamp(a.zoom * q.d / d0, ZOOM_MIN, ZOOM_MAX); rodar(a, fw, d); });
-      d0 = q.d; a0 = q.ang;
+      const pdx = q.mx - mx0, pdy = q.my - my0;   // deslocação do ponto entre os dois dedos
+      ativas().forEach(a => { a.zoom = clamp(a.zoom * q.d / d0, ZOOM_MIN, ZOOM_MAX); rodar(a, fw, d); arrastar(a, cam, pdx, pdy); });
+      d0 = q.d; a0 = q.ang; mx0 = q.mx; my0 = q.my;
     }
   });
   addEventListener('pointerup', e => {
@@ -520,7 +540,7 @@ async function iniciarAR() {
   try {
     const { MindARThree } = await import('mindar-image-three');
     arC.style.display = 'block';
-    const mindar = new MindARThree({ container: arC, imageTargetSrc: MARCADOR, uiLoading: 'no', uiScanning: 'no', uiError: 'no', filterMinCF: 0.0001, filterBeta: 1000, missTolerance: 10, warmupTolerance: 5 });
+    const mindar = new MindARThree({ container: arC, imageTargetSrc: MARCADOR, uiLoading: 'no', uiScanning: 'no', uiError: 'no', filterMinCF: FILTRO_MIN_CF, filterBeta: FILTRO_BETA, missTolerance: 10, warmupTolerance: 5 });
     mindarAtivo = mindar;
     const { renderer: r, scene: s, camera: cam } = mindar;
     s.background = null; r.setClearColor(0x000000, 0);
@@ -550,13 +570,24 @@ async function iniciarAR() {
     let t0 = performance.now();
     r.setAnimationLoop(() => {
       const t = performance.now(), dt = Math.min((t - t0) / 1000, 0.05); t0 = t;
-      const H = r.getDrawingBufferSize(_s).y, k = 1 - Math.exp(-dt * 12);
+      const H = r.getDrawingBufferSize(_s).y;
       arvores.forEach(a => {
         const g = a.anc.group;
         if (g.visible) {
           g.matrix.decompose(_p, _o, _e);
           if (a.snap) { a.seg.position.copy(_p); a.seg.quaternion.copy(_o); a.seg.scale.copy(_e); a.snap = false; }
-          else { a.seg.position.lerp(_p, k); a.seg.quaternion.slerp(_o, k); a.seg.scale.lerp(_e, k); }
+          else {
+            // Estabilização adaptativa: tremores pequenos são quase ignorados,
+            // movimentos grandes do telemóvel são seguidos depressa mas sem saltos.
+            const larg = Math.max(_e.x, 1e-6);
+            const erroPos = a.seg.position.distanceTo(_p) / larg;              // em larguras do marcador
+            const erroRot = a.seg.quaternion.angleTo(_o) * 180 / Math.PI;      // em graus
+            const fP = THREE.MathUtils.smoothstep(erroPos, TREMOR_POS, SALTO_POS);
+            const fR = THREE.MathUtils.smoothstep(erroRot, TREMOR_ROT, SALTO_ROT);
+            const kP = 1 - Math.exp(-dt * (VEL_LENTA + (VEL_RAPIDA - VEL_LENTA) * fP));
+            const kR = 1 - Math.exp(-dt * (VEL_LENTA + (VEL_RAPIDA - VEL_LENTA) * fR));
+            a.seg.position.lerp(_p, kP); a.seg.scale.lerp(_e, kP); a.seg.quaternion.slerp(_o, kR);
+          }
           a.visto = t; a.seg.visible = true;
         }   // sem target: a árvore fica onde estava (não desaparece)
         a.atualizar(dt, cam, H); a.posicionarBotao(cam, true);
