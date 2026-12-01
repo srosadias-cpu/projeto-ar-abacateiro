@@ -83,7 +83,9 @@ const MIN_PX_ORBITA = 1.2;   // tamanho mínimo no ecrã, em píxeis (é este qu
 const ESPESSURA_ANEL = 0.25; // 1 = anel solto como antes; mais baixo = partículas mais juntas
 const VISIVEIS_REPOUSO = 1.0; // fração de partículas visíveis em repouso (era 0.75)
 const MANTER_SO_ULTIMA = true; // true = ao encontrar outro target, a árvore anterior desaparece
-const CORES = [0xa6e06a, 0x3fc27f, 0x1f9e8a]; // verde lima, verde esmeralda, verde azulado (de baixo para cima)
+const CORES = [0xa6e06a, 0x3fc27f, 0x1f9e8a]; // 1.º = verde lima (anel de baixo); os outros só se usam se o modelo não tiver verdes
+const PERCENTIS_COPA = [0.6, 0.35, 0.8];      // que verde da copa usa cada anel a partir do 2.º (0 = mais escuro, 1 = mais claro)
+const PARAR_FORA = false;                     // true = tocar fora da árvore também desliga o áudio
 const ZOOM_MIN = 0.4, ZOOM_MAX = 3;
 
 // ================= BASE =================
@@ -295,11 +297,23 @@ class Arvore {
 
     // Só tons de verde: pontos de casca/ramos (cinzentos, castanhos) recebem
     // uma cor ao acaso tirada dos verdes do próprio modelo.
+    const hsl = {}, cv = new THREE.Color(), verdes = [];
+    const eVerde = i => { cv.setRGB(C[i], C[i + 1], C[i + 2]); cv.getHSL(hsl, THREE.SRGBColorSpace);
+      return hsl.h > 0.16 && hsl.h < 0.47 && hsl.s > 0.18 && hsl.l > 0.08; };
+    for (let i = 0; i < C.length; i += 3) if (eVerde(i)) verdes.push(i);
+
+    // Verde da copa para os anéis (a partir do 2.º): um verde real do modelo,
+    // escolhido a meio da gama de luminosidade (nem o mais escuro nem o mais claro).
+    this.verdesCopa = [];
+    if (verdes.length) {
+      const lum = i => 0.2126 * C[i] + 0.7152 * C[i + 1] + 0.0722 * C[i + 2];
+      const amostra = [];
+      for (let k = 0; k < 2000; k++) amostra.push(verdes[Math.floor(Math.random() * verdes.length)]);
+      amostra.sort((x, y) => lum(x) - lum(y));
+      for (const q of PERCENTIS_COPA) { const j = amostra[Math.floor(q * (amostra.length - 1))]; this.verdesCopa.push(new THREE.Color(C[j], C[j + 1], C[j + 2])); }
+    }
+
     if (SO_VERDES) {
-      const hsl = {}, cv = new THREE.Color(), verdes = [];
-      const eVerde = i => { cv.setRGB(C[i], C[i + 1], C[i + 2]); cv.getHSL(hsl, THREE.SRGBColorSpace);
-        return hsl.h > 0.16 && hsl.h < 0.47 && hsl.s > 0.18 && hsl.l > 0.08; };
-      for (let i = 0; i < C.length; i += 3) if (eVerde(i)) verdes.push(i);
       if (verdes.length) {
         for (let i = 0; i < C.length; i += 3) if (!eVerde(i)) {
           const j = verdes[Math.floor(Math.random() * verdes.length)];
@@ -351,7 +365,9 @@ class Arvore {
     const op = [], oc = [], oz = [], oo = [], orr = [];
     this.toros = [];
     for (let z = 0; z < this.n; z++) {
-      const cor = new THREE.Color(CORES[z % CORES.length]);
+      // 1.º anel: verde lima fixo; restantes: verdes tirados da copa da árvore
+      const cor = z === 0 || !this.verdesCopa.length ? new THREE.Color(CORES[z % CORES.length])
+        : this.verdesCopa[(z - 1) % this.verdesCopa.length];
       for (let i = 0; i < N_ORBITA; i++) {
         op.push(0, 0, 0); oc.push(cor.r, cor.g, cor.b); oz.push(z);
         oo.push(Math.random() * 6.2832, Math.random() * 2 - 1, Math.random() * 2 - 1); orr.push(i / N_ORBITA);
@@ -398,7 +414,12 @@ class Arvore {
   }
 
   premir(z) {
-    if (this.ativa[z]) return;                 // já a tocar: corre até ao fim
+    if (this.ativa[z]) {                       // 2.º toque no mesmo anel: desliga o áudio e a árvore recompõe
+      const a = this.audios[z];
+      if (a) { a.pause(); a.currentTime = 0; }
+      this.ativa[z] = false;
+      return;
+    }
     this.ativa[z] = true;
     const a = this.audios[z], falha = () => setTimeout(() => { this.ativa[z] = false; }, 2500);
     if (!a) return falha();
@@ -443,7 +464,7 @@ class Arvore {
 const arvores = ARVORES.map(c => new Arvore(c));
 
 // ================= GESTOS =================
-// Toque rápido num anel = áudio (corre até ao fim) + dispersão. Toque fora da árvore = pára o áudio. 1 dedo a arrastar = rodar (x e y).
+// 1.º toque num anel = liga o áudio + dispersão; 2.º toque no mesmo anel = desliga. 1 dedo a arrastar = rodar (x e y).
 // 2 dedos = zoom (afastar/juntar) e rotação no 3.º eixo (rodar os dedos). Roda do rato = zoom.
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 function rodar(a, eixoMundo, ang) {
@@ -484,7 +505,7 @@ function ligarGestos(cam, ativas) {
     const toque = unico && p && Math.hypot(p.x - p.x0, p.y - p.y0) <= LIMITE_ARRASTO;
     P.delete(e.pointerId);
     if (cand && toque) cand.a.premir(cand.z);      // toque rápido: dispara o áudio dentro do gesto do utilizador
-    else if (toque && !dentro) ativas().forEach(a => a.parar());   // toque fora da árvore e dos anéis: pára o áudio
+    else if (PARAR_FORA && toque && !dentro) ativas().forEach(a => a.parar());   // opcional: toque fora da árvore pára o áudio
     cand = null;
     if (P.size === 1) { const v = [...P.values()][0]; v.x0 = v.x; v.y0 = v.y; cand = null; }
   });
