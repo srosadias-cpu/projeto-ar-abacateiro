@@ -46,56 +46,44 @@ import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 // ================= CONFIGURAÇÃO =================
 // Para acrescentar uma árvore: copia um bloco, muda os nomes dos ficheiros
 // e o "alvo" (0 = 1.ª imagem do .mind, 1 = 2.ª, 2 = 3.ª).
-// O número de áudios define o número de sectores da copa (máx. 8).
+// O número de áudios define o número de manchas de partículas na copa (máx. 8), de cima para baixo.
 const ARVORES = [
   {
     modelo: 'models/arvore1.glb',
     alvo: 0,
-    audios: ['audio/arvore1_1.mp3', 'audio/arvore1_2.mp3'],
+    audios: ['audio/arvore_abacateiro_1_1.mp3', 'audio/arvore_abacateiro_1_2.mp3'],   // 1 = mancha de cima (copa), 2 = mancha de baixo
     link: '',                      // link do website (vazio = mostra "Website em construção")
     textoBotao: 'Saber mais'
+  },
+  {
+    modelo: 'models/arvore2.glb',
+    alvo: 1,
+    audios: ['audio/arvore_ailanthus_2_1.mp3', 'audio/arvore_ailanthus_2_2.mp3'],
+    link: '',
+    textoBotao: 'Saber mais'
+  },
+  {
+    modelo: 'models/arvore3.glb',
+    alvo: 2,
+    audios: ['audio/arvore_Bambu_3_1.mp3', 'audio/arvore_Bambu_3_2.mp3'],
+    link: '',
+    textoBotao: 'Saber mais'
   }
-  // Árvore 2 (Ailanthus): tira as barras // destas linhas quando o arvore2.glb,
-  // os áudios e o targets.mind com as duas imagens estiverem no repositório.
-  // ,{
-  //   modelo: 'models/arvore2.glb',
-  //   alvo: 1,
-  //   audios: ['audio/arvore2_1.mp3', 'audio/arvore2_2.mp3'],
-  //   link: '',
-  //   textoBotao: 'Saber mais'
-  // }
 ];
 const MARCADOR = 'targets/targets.mind';   // um só ficheiro com todas as imagens, pela ordem dos alvos
 
-const N_AMOSTRAS = 150000;   // pontos gerados na superfície (só os da copa ficam)
-const TAMANHO_PONTO = 0.005; // diâmetro do ponto, em fração da altura da árvore
-const SO_VERDES = true;      // pontos da copa só em tons de verde do modelo (false = cores originais, com cinzentos)
-const DISPERSAO = 0.35;      // distância da dispersão, em fração da altura
-const TEMPO_REGRESSO = 1.5;  // segundos até a árvore recompor
+const N_AMOSTRAS = 150000;   // pontos gerados na superfície do modelo (servem para encontrar as folhas da copa)
+const TEMPO_REGRESSO = 1.5;  // segundos até as folhas e as partículas voltarem ao repouso
 const TRONCO_ATE = 0.35;     // fração da altura abaixo da qual é tronco
 const ALTURA_AR = 0.9;       // altura da árvore em AR (largura do marcador = 1)
 const LIMITE_ARRASTO = 12;   // px: acima disto o gesto passa a rodar a árvore
 const VEL_GIRO = 0.25;       // rotação automática ligeira (rad/s)
-const N_ORBITA = 9000;       // partículas por anel
-const VEL_ORBITA = 0.15;     // velocidade de rotação dos anéis (rad/s)
-const TAMANHO_ORBITA = 0.003; // tamanho das partículas dos anéis
-const MIN_PX_ORBITA = 1.2;   // tamanho mínimo no ecrã, em píxeis (é este que manda quando a árvore está pequena)
-const ESPESSURA_ANEL = 0.25; // 1 = anel solto como antes; mais baixo = partículas mais juntas
-const VISIVEIS_REPOUSO = 1.0; // fração de partículas visíveis em repouso (era 0.75)
-// Estabilidade em AR (se ainda tremer: baixa VEL_LENTA ou sobe TREMOR_ROT; se ficar "atrasada": sobe VEL_RAPIDA)
-const FILTRO_MIN_CF = 0.0001;  // filtro do MindAR: mais baixo = menos tremor
-const FILTRO_BETA = 0.01;      // filtro do MindAR: mais baixo = menos tremor, mais atraso (era 1000)
-const TREMOR_ROT = 2;          // graus: abaixo disto é tremor e quase não mexe
-const SALTO_ROT = 12;          // graus: acima disto é movimento real e segue depressa
-const TREMOR_POS = 0.01;       // fração da largura do marcador
-const SALTO_POS = 0.08;
-const VEL_LENTA = 0.6;         // velocidade de correção para tremores
-const VEL_RAPIDA = 8;          // velocidade de correção para movimentos reais
-const PAN_VERTICAL = true;    // true = os 2 dedos também arrastam a árvore para cima/baixo
-const MANTER_SO_ULTIMA = true; // true = ao encontrar outro target, a árvore anterior desaparece
-const CORES = [0xa6e06a, 0x3fc27f, 0x1f9e8a]; // 1.º = verde lima (anel de baixo); os outros só se usam se o modelo não tiver verdes
-const PERCENTIS_COPA = [0.6, 0.35, 0.8];      // que verde da copa usa cada anel a partir do 2.º (0 = mais escuro, 1 = mais claro)
-const PARAR_FORA = false;                     // true = tocar fora da árvore também desliga o áudio
+const N_MANCHA = 5000;       // partículas por mancha (70% visíveis em repouso, todas quando ativa)
+const MANCHA_RAIO = 0.17;    // raio da mancha, em fração da largura da copa
+const TAMANHO_MANCHA = 0.0035; // tamanho de cada partícula, em fração da altura da árvore
+const MOVER_FATOR = 1.8;     // as folhas mexem-se numa zona com este múltiplo do raio da mancha
+const FORCA_VENTO = 0.35;    // amplitude do movimento das folhas e das partículas (fração do raio da mancha)
+const CORES = [0xa6e06a, 0x3fc27f, 0x1f9e8a]; // verde lima, verde esmeralda, verde azulado (de baixo para cima)
 const ZOOM_MIN = 0.4, ZOOM_MAX = 3;
 
 // ================= BASE =================
@@ -111,19 +99,12 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.01, 100);
 
-// Luz de céu/chão (ilumina todos os lados) + luz presa à câmara:
-// o lado que se está a ver fica sempre iluminado, rode a árvore para onde rodar.
-const LUZ_AMBIENTE = 1.5;   // sobe se a árvore estiver escura no geral
-const LUZ_CAMARA = 1.8;     // sobe se o lado da frente estiver escuro
-function luzes(s, cam) {
-  s.add(new THREE.HemisphereLight(0xffffff, 0x526047, LUZ_AMBIENTE));
-  const c = new THREE.DirectionalLight(0xffffff, LUZ_CAMARA);
-  c.position.set(0.5, 1, 0.5);           // por cima e ligeiramente ao lado da câmara
-  c.target.position.set(0, 0, -1);       // aponta para a frente da câmara
-  cam.add(c); cam.add(c.target);
-  s.add(cam);                            // a câmara tem de estar na cena para a luz contar
+function luzes(s) {
+  s.add(new THREE.HemisphereLight(0xffffff, 0x526047, 1.5));
+  const a = new THREE.DirectionalLight(0xffffff, 2); a.position.set(3, 5, 4); s.add(a);
+  const b = new THREE.DirectionalLight(0xffffff, 0.7); b.position.set(-3, 2, -4); s.add(b);
 }
-luzes(scene, camera);
+luzes(scene);
 
 function mostrarNota(t) {
   nota.textContent = t; nota.style.display = 'block';
@@ -131,50 +112,34 @@ function mostrarNota(t) {
 }
 
 // ================= SHADERS =================
-// uCopa = (centro x, altura do tronco, centro z, nº de sectores)
-const GLSL_ZONA = `uniform vec4 uCopa; uniform float uTopo; uniform float uZona[8];
-float zonaDe(vec3 p){ if(p.y<uCopa.y) return -1.;
-  float t=(p.y-uCopa.y)/max(uTopo-uCopa.y,.0001);
-  return min(floor(t*uCopa.w),uCopa.w-1.); }`;
-
-const VERT_PONTOS = `attribute vec3 aRand; attribute float aZona;
-uniform vec4 uCopa; uniform float uZona[8]; uniform float uSizeWorld, uScale, uScatter, uTime;
+// uMC[z] = (centro x, y, z da mancha z, raio); uZona[z] = intensidade 0..1 da mancha z
+const VERT_MANCHA = `attribute vec3 aRand; attribute float aZona; attribute float aRank;
+uniform vec4 uMC[8]; uniform float uZona[8]; uniform float uTime, uSizeOrb, uScale, uMinPx; uniform vec3 uVento;
 varying vec3 vColor; varying float vAlpha;
 void main(){
-  float s=uZona[int(aZona)];
-  if(s<0.01){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=0.; vColor=vec3(0.); vAlpha=0.; return; }
-  float e=s*s*(3.-2.*s);
-  vec3 dir=normalize(vec3(position.x-uCopa.x,0.4,position.z-uCopa.z)+aRand*0.8);
-  vec3 p=position+dir*uScatter*e*(0.4+0.6*abs(aRand.x));
-  p+=aRand*0.15*uScatter*e*sin(uTime*1.5+aRand.y*6.28);
+  int k=int(aZona); float s=uZona[k]; vec4 mc=uMC[k]; float R=mc.w;
+  if(aRank>.7+.3*s){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=0.; vColor=vec3(0.); vAlpha=0.; return; }
+  float t=uTime;
+  vec3 p=position;
+  // repouso: tremor muito suave
+  p+=aRand*R*.03*sin(t*.9+aRand.yzx*6.28)*(1.-s);
+  // ativa: as partículas deixam o repouso e são sopradas
+  vec3 rel=position-mc.xyz;
+  float ph=t*(1.4+.6*aRand.x)+aRand.y*6.28;
+  float gust=.5+.5*sin(t*2.4+dot(rel,vec3(1.,.7,1.3))/R*3.);
+  vec3 turb=vec3(sin(ph*1.3),cos(ph*.9),sin(ph*1.1+2.))*R*.12;
+  float trav=fract(t*(.18+.12*abs(aRand.z))+aRand.x*.5+.5);              // percurso ao longo do vento
+  p+=s*(uVento*R*${FORCA_VENTO.toFixed(3)}*(2.+3.*gust)+turb+uVento*R*2.4*trav*(.5+.5*gust));
+  float fade=mix(1.,sin(3.14159*trav),s);
   vec4 mv=modelViewMatrix*vec4(p,1.);
-  gl_PointSize=max(1.5,uSizeWorld*uScale/max(-mv.z,0.01));
+  gl_PointSize=max(uMinPx,uSizeOrb*uScale/max(-mv.z,.01));
   gl_Position=projectionMatrix*mv;
-  vColor=color; vAlpha=clamp(s*1.5,0.,1.);
+  vColor=min(color*(1.+s*.5),vec3(1.)); vAlpha=(.85+.15*s)*fade;
 }`;
 const FRAG_PONTOS = `varying vec3 vColor; varying float vAlpha;
 void main(){ vec2 q=gl_PointCoord-.5; float d=dot(q,q); if(d>.25) discard;
   gl_FragColor=vec4(vColor,vAlpha*(1.-smoothstep(.12,.25,d)));
   #include <colorspace_fragment>
-}`;
-
-const VERT_ORBITA = `attribute vec3 aOrb; attribute float aZona; attribute float aRank;
-uniform vec4 uCopa; uniform float uZona[8]; uniform float uTopo, uRaio, uTime, uSizeOrb, uScale, uMinPx;
-varying vec3 vColor; varying float vAlpha;
-void main(){
-  float i=aZona, s=uZona[int(i)];
-  if(aRank>${VISIVEIS_REPOUSO.toFixed(3)}+${(1 - VISIVEIS_REPOUSO).toFixed(3)}*s){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=0.; vColor=vec3(0.); vAlpha=0.; return; }
-  float camada=(uTopo-uCopa.y)/uCopa.w;
-  float dir=mod(i,2.)<.5?1.:-1.;
-  float ang=aOrb.x+uTime*(${VEL_ORBITA.toFixed(3)}*(1.+.25*i))*dir;
-  float irr=1.+(.22*sin(ang*2.+i*1.7+uTime*.2)+.12*sin(ang*3.+i*4.1-uTime*.15))*(1.-.5*s)+aOrb.y*${(0.12 * ESPESSURA_ANEL).toFixed(4)}*(1.-.7*s);
-  float r=uRaio*irr;
-  float dy=camada*(.35*sin(ang*2.+i*2.3+uTime*.25)*(1.-.5*s)+aOrb.z*${(0.3 * ESPESSURA_ANEL).toFixed(4)}*(1.-.7*s));
-  vec3 p=vec3(uCopa.x+cos(ang)*r, uCopa.y+(i+.5)*camada+dy, uCopa.z+sin(ang)*r);
-  vec4 mv=modelViewMatrix*vec4(p,1.);
-  gl_PointSize=max(uMinPx,uSizeOrb*uScale/max(-mv.z,.01));
-  gl_Position=projectionMatrix*mv;
-  vColor=min(color*(1.15+s*.6),vec3(1.)); vAlpha=1.;
 }`;
 
 // ================= ÁRVORE =================
@@ -185,13 +150,15 @@ class Arvore {
     this.raiz = new THREE.Group(); this.grupo = new THREE.Group(); this.raiz.add(this.grupo);
     this.forca = new Float32Array(8);
     this.ativa = [];
+    this.tok = new Array(8).fill(0);
     this.zoom = 1; this.base = 1;
+    // zona 0 = mancha de baixo ... zona n-1 = mancha de cima. O 1.º áudio vai para a mancha de cima.
     this.audios = cfg.audios.slice(0, this.n).reverse().map((src, z) => { const a = new Audio(src); a.loop = false; a.preload = 'auto'; a.onended = () => { this.ativa[z] = false; }; return a; });
     this.u = {
       uCopa: { value: new THREE.Vector4() }, uZona: { value: Array(8).fill(0) },
-      uInv: { value: new THREE.Matrix4() }, uSizeWorld: { value: 0 },
-      uScale: { value: 1 }, uScatter: { value: 0 }, uTime: { value: 0 },
-      uTopo: { value: 1 }, uRaio: { value: 1 }, uSizeOrb: { value: 0 }, uMinPx: { value: 2 }
+      uMC: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+      uInv: { value: new THREE.Matrix4() }, uVento: { value: new THREE.Vector3(1, 0.12, 0.35).normalize() },
+      uScale: { value: 1 }, uTime: { value: 0 }, uSizeOrb: { value: 0 }, uMinPx: { value: 2 }
     };
     this.btn = document.createElement('button');
     this.btn.className = 'tronco';
@@ -200,29 +167,9 @@ class Arvore {
     overlay.appendChild(this.btn);
   }
 
-  zonaDe(p) {
-    const c = this.u.uCopa.value;
-    if (p.y < c.y) return -1;
-    const t = (p.y - c.y) / Math.max(this.u.uTopo.value - c.y, 1e-4);
-    return Math.min(Math.floor(t * this.n), this.n - 1);
-  }
-
   async carregar() {
     const gltf = await new GLTFLoader().loadAsync(this.cfg.modelo);
     const m = gltf.scene, g = this.grupo;
-    // Folhas com transparência: visíveis dos dois lados e recorte limpo (sem falhas de ordenação)
-    m.traverse(o => {
-      if (!o.isMesh) return;
-      [].concat(o.material).forEach(mt => {
-        if (mt.transparent || mt.alphaTest > 0 || /folha/i.test(mt.name)) {
-          mt.side = THREE.DoubleSide;
-          mt.alphaTest = 0.5;
-          mt.transparent = false;
-          mt.depthWrite = true;
-          mt.needsUpdate = true;
-        }
-      });
-    });
     g.add(m); m.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3());
     this.alt = box.max.y - box.min.y;
@@ -231,29 +178,48 @@ class Arvore {
     g.updateMatrixWorld(true);
     const meshes = [];
     m.traverse(o => o.isMesh && meshes.push(o));
-    this.criarPontos(meshes);
+    meshes.forEach(o => this.ventar(o));
+    this.criarManchas(meshes);
     this.grupo.position.y = -this.alt / 2;   // pivô de rotação no centro da árvore
   }
 
-  // O modelo realista desfaz-se por zona (descarta fragmentos com ruído)
-  dissolver(o) {
-    const u = this.u;
+  // As folhas da copa, na zona de cada mancha ativa, balançam como se fossem sopradas.
+  // O modelo nunca se desfaz: só os vértices se deslocam um pouco.
+  ventar(o) {
+    const u = this.u, K = MOVER_FATOR.toFixed(2), V = FORCA_VENTO.toFixed(3);
     [].concat(o.material).forEach(mt => {
-      mt.onBeforeCompile = s => {
-        Object.assign(s.uniforms, u);
-        s.vertexShader = 'uniform mat4 uInv; varying vec3 vTP;\n' + s.vertexShader.replace('#include <project_vertex>',
-          '#include <project_vertex>\nvTP=(uInv*modelMatrix*vec4(transformed,1.)).xyz;');
-        s.fragmentShader = 'varying vec3 vTP;\n' + GLSL_ZONA + '\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>',
-          '#include <clipping_planes_fragment>\n{float z=zonaDe(vTP); if(z>=0.){ float s=uZona[int(z)];' +
-          ' if(s>.001 && fract(sin(dot(vTP,vec3(12.9898,78.233,37.719))*40.)*43758.5453)<s*1.05) discard; }}');
+      mt.onBeforeCompile = sh => {
+        Object.assign(sh.uniforms, u);
+        sh.vertexShader = 'uniform mat4 uInv; uniform vec4 uCopa; uniform vec4 uMC[8]; uniform float uZona[8]; uniform float uTime; uniform vec3 uVento;\n' +
+          sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+{
+  mat4 MT = uInv * modelMatrix;
+  vec3 tp = (MT * vec4(transformed, 1.)).xyz;
+  if (tp.y > uCopa.y) {
+    vec3 d = vec3(0.);
+    for (int i = 0; i < 8; i++) {
+      float zs = uZona[i];
+      if (zs > .001) {
+        vec4 mc = uMC[i];
+        float w = 1. - smoothstep(mc.w * .5 * ${K}, mc.w * ${K}, distance(tp, mc.xyz));
+        float ph = dot(tp - mc.xyz, vec3(1., .7, 1.3)) / mc.w * 3.;
+        float gust = .5 + .5 * sin(uTime * 3.2 - dot(tp - mc.xyz, uVento) / mc.w * 4. + ph * .3);
+        vec3 fl = vec3(sin(uTime * 14. + ph * 2.3), sin(uTime * 17. + ph * 1.7 + 1.), sin(uTime * 13. + ph * 2.9 + 2.)) * .45;
+        d += zs * w * mc.w * ${V} * (uVento * (.8 + 2.2 * gust) + fl);
+      }
+    }
+    transformed += (transpose(mat3(MT)) * d) / max(dot(MT[0].xyz, MT[0].xyz), 1e-6);
+  }
+}`);
       };
-      mt.customProgramCacheKey = () => 'dissolve';
+      mt.customProgramCacheKey = () => 'ventar';
       mt.needsUpdate = true;
     });
   }
 
-  // Nuvem de pontos gerada a partir do próprio modelo (mesma forma, mesmas cores)
-  criarPontos(meshes) {
+  // Amostra a superfície do modelo para encontrar as folhas da copa e põe uma mancha
+  // de partículas pequenas e apertadas sobre elas, por zona (de baixo para cima).
+  criarManchas(meshes) {
     const rel = new THREE.Matrix4().copy(this.grupo.matrixWorld).invert();
     const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
     let total = 0;
@@ -271,8 +237,8 @@ class Arvore {
       return { o, M, A };
     });
 
-    const P = [], C = [];
-    const p = new THREE.Vector3(), n = new THREE.Vector3(), cc = new THREE.Color(), col = new THREE.Color(), uv = new THREE.Vector2();
+    const P = [];
+    const p = new THREE.Vector3(), n = new THREE.Vector3(), cc = new THREE.Color(), uv = new THREE.Vector2();
     for (const { o, M, A } of info) {
       const k = Math.round(N_AMOSTRAS * A / total);
       if (!k) continue;
@@ -280,58 +246,23 @@ class Arvore {
       let t = null;
       const im = mat.map && mat.map.image;
       if (im) {
-        const w = Math.min(im.width, 1024), h = Math.min(im.height, 1024);
+        const w = Math.min(im.width, 512), h = Math.min(im.height, 512);
         const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
         const x = cv.getContext('2d', { willReadFrequently: true });
         x.drawImage(im, 0, 0, w, h);
         t = { d: x.getImageData(0, 0, w, h).data, w, h };
       }
-      const vc = !!o.geometry.attributes.color;
       const s = new MeshSurfaceSampler(o).build();
       for (let i = 0, tent = 0; i < k && tent < k * 4; tent++) {
         s.sample(p, n, cc, uv);
         if (t) {
           const px = Math.min(t.w - 1, Math.floor((uv.x - Math.floor(uv.x)) * t.w));
           const py = Math.min(t.h - 1, Math.floor((uv.y - Math.floor(uv.y)) * t.h));
-          const j = (py * t.w + px) * 4;
-          if (t.d[j + 3] < 128) continue;          // salta zonas transparentes das folhas
-          col.setRGB(t.d[j] / 255, t.d[j + 1] / 255, t.d[j + 2] / 255, THREE.SRGBColorSpace);
-        } else col.setRGB(1, 1, 1);
-        col.multiply(mat.color);
-        if (vc) col.multiply(cc);
-        p.applyMatrix4(M);
-        P.push(p.x, p.y, p.z); C.push(col.r, col.g, col.b);
-        i++;
-      }
-    }
-
-    // Só tons de verde: pontos de casca/ramos (cinzentos, castanhos) recebem
-    // uma cor ao acaso tirada dos verdes do próprio modelo.
-    const hsl = {}, cv = new THREE.Color(), verdes = [];
-    const eVerde = i => { cv.setRGB(C[i], C[i + 1], C[i + 2]); cv.getHSL(hsl, THREE.SRGBColorSpace);
-      return hsl.h > 0.16 && hsl.h < 0.47 && hsl.s > 0.18 && hsl.l > 0.08; };
-    for (let i = 0; i < C.length; i += 3) if (eVerde(i)) verdes.push(i);
-
-    // Verde da copa para os anéis (a partir do 2.º): um verde real do modelo,
-    // escolhido a meio da gama de luminosidade (nem o mais escuro nem o mais claro).
-    this.verdesCopa = [];
-    if (verdes.length) {
-      const lum = i => 0.2126 * C[i] + 0.7152 * C[i + 1] + 0.0722 * C[i + 2];
-      const amostra = [];
-      for (let k = 0; k < 2000; k++) amostra.push(verdes[Math.floor(Math.random() * verdes.length)]);
-      amostra.sort((x, y) => lum(x) - lum(y));
-      for (const q of PERCENTIS_COPA) { const j = amostra[Math.floor(q * (amostra.length - 1))]; this.verdesCopa.push(new THREE.Color(C[j], C[j + 1], C[j + 2])); }
-    }
-
-    if (SO_VERDES) {
-      if (verdes.length) {
-        for (let i = 0; i < C.length; i += 3) if (!eVerde(i)) {
-          const j = verdes[Math.floor(Math.random() * verdes.length)];
-          C[i] = C[j]; C[i + 1] = C[j + 1]; C[i + 2] = C[j + 2];
+          if (t.d[(py * t.w + px) * 4 + 3] < 128) continue;   // salta zonas transparentes das folhas
         }
-      } else {
-        const base = CORES.map(h => new THREE.Color(h));   // modelo sem verdes: usa os verdes dos anéis
-        for (let i = 0; i < C.length; i += 3) { const k = base[Math.floor(Math.random() * base.length)]; C[i] = k.r; C[i + 1] = k.g; C[i + 2] = k.b; }
+        p.applyMatrix4(M);
+        P.push(p.x, p.y, p.z);
+        i++;
       }
     }
 
@@ -346,61 +277,80 @@ class Arvore {
     if (mn.x > mx.x) throw new Error('Não encontrei copa acima do tronco (ajusta TRONCO_ATE).');
     const cx = (mn.x + mx.x) / 2, cy = (mn.y + mx.y) / 2, cz = (mn.z + mx.z) / 2;
     this.u.uCopa.value.set(cx, ty, cz, this.n);
-    this.u.uTopo.value = mx.y;
-    this.u.uRaio.value = Math.max(mx.x - mn.x, mx.z - mn.z) / 2 * 1.15;
     this.pBtn = new THREE.Vector3(ns ? sx / ns : cx, ty * 0.55, ns ? sz / ns : cz);
 
-    const pos = [], cor = [], rnd = [], zon = [];
-    for (let i = 0; i < P.length; i += 3) {
-      if (P[i + 1] < ty) continue;
-      _v.set(P[i], P[i + 1], P[i + 2]);
-      pos.push(P[i], P[i + 1], P[i + 2]); cor.push(C[i], C[i + 1], C[i + 2]);
-      rnd.push(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1);
-      zon.push(this.zonaDe(_v));
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3));
-    geo.setAttribute('aRand', new THREE.Float32BufferAttribute(rnd, 3));
-    geo.setAttribute('aZona', new THREE.Float32BufferAttribute(zon, 1));
-    this.pts = new THREE.Points(geo, new THREE.ShaderMaterial({
-      uniforms: this.u, vertexShader: VERT_PONTOS, fragmentShader: FRAG_PONTOS,
-      vertexColors: true, transparent: true, depthWrite: false
-    }));
-    this.pts.frustumCulled = false; this.pts.visible = false;
-    this.grupo.add(this.pts);
-
-    // Anéis de partículas coloridas a girar em volta da copa (um por zona e por áudio)
-    const camada = (mx.y - ty) / this.n, R = this.u.uRaio.value;
+    const W = Math.max(mx.x - mn.x, mx.z - mn.z), Rm = W * MANCHA_RAIO, R0 = W / 2 * 1.15;
+    const banda = (mx.y - ty) / this.n;
     const op = [], oc = [], oz = [], oo = [], orr = [];
-    this.toros = [];
+    const rnd = () => Math.random() * 2 - 1;
+    this.manchas = [];
+
     for (let z = 0; z < this.n; z++) {
-      // 1.º anel: verde lima fixo; restantes: verdes tirados da copa da árvore
-      const cor = z === 0 || !this.verdesCopa.length ? new THREE.Color(CORES[z % CORES.length])
-        : this.verdesCopa[(z - 1) % this.verdesCopa.length];
-      for (let i = 0; i < N_ORBITA; i++) {
-        op.push(0, 0, 0); oc.push(cor.r, cor.g, cor.b); oz.push(z);
-        oo.push(Math.random() * 6.2832, Math.random() * 2 - 1, Math.random() * 2 - 1); orr.push(i / N_ORBITA);
+      const y0 = ty + z * banda, ang0 = (z % 2 ? 1 : -1) * 0.5;   // zonas alternadas à esquerda/direita
+      let best = -1, bs = -1e9, any = -1, as = -1e9;
+      for (let i = 0; i < P.length; i += 3) {
+        const y = P[i + 1];
+        if (y < y0 || y > y0 + banda) continue;
+        const dx = P[i] - cx, dz = P[i + 2] - cz, r = Math.hypot(dx, dz);
+        if (r > as) { as = r; any = i; }
+        const ang = Math.atan2(dx, dz), da = Math.atan2(Math.sin(ang - ang0), Math.cos(ang - ang0));
+        if (Math.abs(da) < 0.45 && y > y0 + 0.2 * banda && y < y0 + 0.8 * banda && r > bs) { bs = r; best = i; }
       }
-      // cilindro invisível por camada: é nele que se toca
-      const tor = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.35, R * 1.35, camada, 16, 1), new THREE.MeshBasicMaterial({ visible: false }));
-      tor.position.set(cx, ty + (z + 0.5) * camada, cz); tor.userData.zona = z;
-      this.grupo.add(tor); this.toros.push(tor);
+      const k0 = best >= 0 ? best : any;
+      const A = k0 >= 0 ? new THREE.Vector3(P[k0], P[k0 + 1], P[k0 + 2]) : new THREE.Vector3(cx, y0 + banda / 2, cz + R0 * 0.8);
+      const ou = new THREE.Vector3(A.x - cx, 0, A.z - cz);
+      if (ou.lengthSq() < 1e-12) ou.set(0, 0, 1);
+      ou.normalize();
+
+      // folhas da vizinhança que olham para fora
+      const cand = [];
+      for (let i = 0; i < P.length; i += 3) {
+        if (P[i + 1] < ty) continue;
+        _v.set(P[i] - A.x, P[i + 1] - A.y, P[i + 2] - A.z);
+        if (_v.length() < Rm && _v.dot(ou) > -0.5 * Rm) cand.push(i);
+      }
+
+      const centro = A.clone().addScaledVector(ou, Rm * 0.05);
+      this.u.uMC.value[z].set(centro.x, centro.y, centro.z, Rm);
+      const col = new THREE.Color(CORES[z % CORES.length]), cj = new THREE.Color();
+      for (let k = 0; k < N_MANCHA; k++) {
+        let x, y, zz;
+        if (cand.length) {
+          const q = cand[Math.floor(Math.random() * cand.length)];
+          x = P[q]; y = P[q + 1]; zz = P[q + 2];
+        } else { x = A.x + rnd() * Rm * 0.5; y = A.y + rnd() * Rm * 0.5; zz = A.z + rnd() * Rm * 0.5; }
+        op.push(x + ou.x * Rm * 0.05 + rnd() * Rm * 0.035, y + rnd() * Rm * 0.035, zz + ou.z * Rm * 0.05 + rnd() * Rm * 0.035);
+        cj.copy(col).offsetHSL(0, 0, rnd() * 0.06);
+        oc.push(cj.r, cj.g, cj.b); oz.push(z);
+        oo.push(rnd(), rnd(), rnd()); orr.push(k / N_MANCHA);
+      }
+
+      // esfera invisível sobre a mancha: é nela que se toca
+      const alvo = new THREE.Mesh(new THREE.SphereGeometry(Rm * 1.4, 12, 8), new THREE.MeshBasicMaterial({ visible: false }));
+      alvo.position.copy(centro); alvo.userData.zona = z;
+      this.grupo.add(alvo); this.manchas.push(alvo);
     }
+
     const og = new THREE.BufferGeometry();
     og.setAttribute('position', new THREE.Float32BufferAttribute(op, 3));
     og.setAttribute('color', new THREE.Float32BufferAttribute(oc, 3));
     og.setAttribute('aZona', new THREE.Float32BufferAttribute(oz, 1));
-    og.setAttribute('aOrb', new THREE.Float32BufferAttribute(oo, 3));
+    og.setAttribute('aRand', new THREE.Float32BufferAttribute(oo, 3));
     og.setAttribute('aRank', new THREE.Float32BufferAttribute(orr, 1));
-    this.orbita = new THREE.Points(og, new THREE.ShaderMaterial({
-      uniforms: this.u, vertexShader: VERT_ORBITA, fragmentShader: FRAG_PONTOS,
+    this.particulas = new THREE.Points(og, new THREE.ShaderMaterial({
+      uniforms: this.u, vertexShader: VERT_MANCHA, fragmentShader: FRAG_PONTOS,
       vertexColors: true, transparent: true, depthWrite: false
     }));
-    this.tronco = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.6, R * 0.6, ty, 12, 1), new THREE.MeshBasicMaterial({ visible: false }));
-    this.tronco.position.set(cx, ty / 2, cz); this.grupo.add(this.tronco);   // só para saber se o toque foi no modelo
-    this.orbita.frustumCulled = false;
-    this.grupo.add(this.orbita);
+    this.particulas.frustumCulled = false;
+    this.grupo.add(this.particulas);
+
+    // Volumes invisíveis só para saber se um toque foi na árvore (copa e tronco) ou fora dela
+    this.tronco = new THREE.Mesh(new THREE.CylinderGeometry(R0 * 0.6, R0 * 0.6, ty, 12, 1), new THREE.MeshBasicMaterial({ visible: false }));
+    this.tronco.position.set(cx, ty / 2, cz); this.grupo.add(this.tronco);
+    this.copaProxy = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ visible: false }));
+    this.copaProxy.position.set(cx, cy, cz);
+    this.copaProxy.scale.set((mx.x - mn.x) / 2, (mx.y - mn.y) / 2, (mx.z - mn.z) / 2);
+    this.grupo.add(this.copaProxy);
   }
 
   visivel() {
@@ -410,31 +360,32 @@ class Arvore {
 
   zonaTocada(ray) {
     this.grupo.updateMatrixWorld(true);
-    const h = ray.intersectObjects(this.toros, false)[0];
+    const h = ray.intersectObjects(this.manchas, false)[0];
     return h ? h.object.userData.zona : -1;
   }
 
   dentro(ray) {
     this.grupo.updateMatrixWorld(true);
-    return ray.intersectObjects([...this.toros, this.tronco], false).length > 0;
-  }
-  parar() {
-    this.audios.forEach(a => { a.pause(); a.currentTime = 0; });
-    this.ativa.fill(false);
+    return ray.intersectObjects([...this.manchas, this.copaProxy, this.tronco], false).length > 0;
   }
 
+  pararZona(z) {
+    this.tok[z]++;
+    const a = this.audios[z];
+    if (a) { a.pause(); a.currentTime = 0; }
+    this.ativa[z] = false;
+  }
+  parar() { for (let z = 0; z < this.n; z++) this.pararZona(z); }
+
+  // Toque numa mancha: se estava parada, liga (áudio + folhas); se estava ativa, pára.
   premir(z) {
-    if (this.ativa[z]) {                       // 2.º toque no mesmo anel: desliga o áudio e a árvore recompõe
-      const a = this.audios[z];
-      if (a) { a.pause(); a.currentTime = 0; }
-      this.ativa[z] = false;
-      return;
-    }
+    if (this.ativa[z]) { this.pararZona(z); return; }
     this.ativa[z] = true;
-    const a = this.audios[z], falha = () => setTimeout(() => { this.ativa[z] = false; }, 2500);
+    const t = ++this.tok[z], a = this.audios[z];
+    const falha = () => setTimeout(() => { if (this.tok[z] === t) this.ativa[z] = false; }, 2500);
     if (!a) return falha();
     a.currentTime = 0;
-    a.play().catch(falha);
+    a.play().catch(() => { if (this.tok[z] === t) falha(); });   // tem de ser chamado dentro do toque
   }
   largar() {}
 
@@ -445,20 +396,15 @@ class Arvore {
     this.raiz.scale.setScalar(this.base * this.zoom);
     this.grupo.updateWorldMatrix(true, false);
     u.uInv.value.copy(this.grupo.matrixWorld).invert();
-    u.uSizeWorld.value = TAMANHO_PONTO * this.alt * this.raiz.scale.x;
-    u.uScatter.value = DISPERSAO * this.alt;
-    u.uMinPx.value = MIN_PX_ORBITA * alturaPx / innerHeight;
-    u.uSizeOrb.value = TAMANHO_ORBITA * this.alt * this.raiz.scale.x;
+    u.uMinPx.value = 1.8 * alturaPx / innerHeight;
+    u.uSizeOrb.value = TAMANHO_MANCHA * this.alt * this.raiz.scale.x;
     u.uScale.value = alturaPx / (2 * Math.tan(cam.fov * Math.PI / 360));
-    let ativo = false;
     for (let z = 0; z < this.n; z++) {
       const alvo = this.ativa[z] ? 1 : 0;
       let f = this.forca[z];
       f = alvo > f ? Math.min(1, f + dt * 3) : Math.max(0, f - dt / TEMPO_REGRESSO);
       this.forca[z] = f; u.uZona.value[z] = f;
-      if (f > 0) ativo = true;
     }
-    if (this.pts) this.pts.visible = ativo;
   }
 
   posicionarBotao(cam, mostrar) {
@@ -474,27 +420,18 @@ class Arvore {
 const arvores = ARVORES.map(c => new Arvore(c));
 
 // ================= GESTOS =================
-// 1.º toque num anel = liga o áudio + dispersão; 2.º toque no mesmo anel = desliga. 1 dedo a arrastar = rodar (x e y).
-// 2 dedos = zoom (afastar/juntar), rotação no 3.º eixo (rodar os dedos) e arrastar (deslizar os dois dedos). Roda do rato = zoom.
+// Toque rápido numa mancha = áudio + folhas ao vento; novo toque na mesma mancha = pára. Toque fora da árvore = pára o áudio. 1 dedo a arrastar = rodar (x e y).
+// 2 dedos = zoom (afastar/juntar) e rotação no 3.º eixo (rodar os dedos). Roda do rato = zoom.
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 function rodar(a, eixoMundo, ang) {
   const qp = a.raiz.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
   a.raiz.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(eixoMundo.clone().applyQuaternion(qp), ang));
 }
-// Arrastar a árvore no ecrã (2 dedos a deslizar em conjunto)
-const _w = new THREE.Vector3(), _c = new THREE.Vector3(), _cq = new THREE.Quaternion();
-function arrastar(a, cam, dxPx, dyPx) {
-  a.raiz.getWorldPosition(_w);
-  const dist = _w.distanceTo(cam.getWorldPosition(_c));
-  const mpp = 2 * dist * Math.tan(cam.fov * Math.PI / 360) / innerHeight;   // unidades do mundo por píxel
-  const v = new THREE.Vector3(dxPx * mpp, PAN_VERTICAL ? -dyPx * mpp : 0, 0).applyQuaternion(cam.getWorldQuaternion(_cq));
-  _w.add(v); a.raiz.parent.worldToLocal(_w); a.raiz.position.copy(_w);
-}
 function ligarGestos(cam, ativas) {
   const ray = new THREE.Raycaster(), nd = new THREE.Vector2(), P = new Map();
-  let cand = null, dentro = false, d0 = 1, a0 = 0, mx0 = 0, my0 = 0;
+  let cand = null, dentro = false, d0 = 1, a0 = 0;
   const eixo = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(cam.getWorldQuaternion(new THREE.Quaternion()));
-  const par = () => { const [a, b] = [...P.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, ang: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+  const par = () => { const [a, b] = [...P.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, ang: Math.atan2(b.y - a.y, b.x - a.x) }; };
   addEventListener('pointerdown', e => {
     if (e.target.closest && e.target.closest('button')) return;
     P.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
@@ -504,7 +441,7 @@ function ligarGestos(cam, ativas) {
       ray.setFromCamera(nd, cam);
       for (const a of ativas()) { const z = a.zonaTocada(ray); if (z >= 0) { cand = { a, z }; break; } }
       dentro = ativas().some(a => a.dentro(ray));
-    } else if (P.size === 2) { const q = par(); d0 = q.d; a0 = q.ang; mx0 = q.mx; my0 = q.my; }
+    } else if (P.size === 2) { const q = par(); d0 = q.d; a0 = q.ang; }
   });
   addEventListener('pointermove', e => {
     const p = P.get(e.pointerId); if (!p) return;
@@ -515,9 +452,8 @@ function ligarGestos(cam, ativas) {
     } else if (P.size === 2) {
       const q = par(), fw = eixo(0, 0, -1);
       let d = q.ang - a0; d = Math.atan2(Math.sin(d), Math.cos(d));
-      const pdx = q.mx - mx0, pdy = q.my - my0;   // deslocação do ponto entre os dois dedos
-      ativas().forEach(a => { a.zoom = clamp(a.zoom * q.d / d0, ZOOM_MIN, ZOOM_MAX); rodar(a, fw, d); arrastar(a, cam, pdx, pdy); });
-      d0 = q.d; a0 = q.ang; mx0 = q.mx; my0 = q.my;
+      ativas().forEach(a => { a.zoom = clamp(a.zoom * q.d / d0, ZOOM_MIN, ZOOM_MAX); rodar(a, fw, d); });
+      d0 = q.d; a0 = q.ang;
     }
   });
   addEventListener('pointerup', e => {
@@ -525,7 +461,7 @@ function ligarGestos(cam, ativas) {
     const toque = unico && p && Math.hypot(p.x - p.x0, p.y - p.y0) <= LIMITE_ARRASTO;
     P.delete(e.pointerId);
     if (cand && toque) cand.a.premir(cand.z);      // toque rápido: dispara o áudio dentro do gesto do utilizador
-    else if (PARAR_FORA && toque && !dentro) ativas().forEach(a => a.parar());   // opcional: toque fora da árvore pára o áudio
+    else if (toque && !dentro) ativas().forEach(a => a.parar());   // toque fora da árvore e das manchas: pára o áudio
     cand = null;
     if (P.size === 1) { const v = [...P.values()][0]; v.x0 = v.x; v.y0 = v.y; cand = null; }
   });
@@ -540,11 +476,11 @@ async function iniciarAR() {
   try {
     const { MindARThree } = await import('mindar-image-three');
     arC.style.display = 'block';
-    const mindar = new MindARThree({ container: arC, imageTargetSrc: MARCADOR, uiLoading: 'no', uiScanning: 'no', uiError: 'no', filterMinCF: FILTRO_MIN_CF, filterBeta: FILTRO_BETA, missTolerance: 10, warmupTolerance: 5 });
+    const mindar = new MindARThree({ container: arC, imageTargetSrc: MARCADOR, uiLoading: 'no', uiScanning: 'no', uiError: 'no', filterMinCF: 0.0001, filterBeta: 1000, missTolerance: 10, warmupTolerance: 5 });
     mindarAtivo = mindar;
     const { renderer: r, scene: s, camera: cam } = mindar;
     s.background = null; r.setClearColor(0x000000, 0);
-    luzes(s, cam);
+    luzes(s);
 
     arvores.forEach(a => {
       const anc = mindar.addAnchor(a.cfg.alvo);
@@ -554,11 +490,8 @@ async function iniciarAR() {
       a.raiz.position.set(0, 0, 0); a.raiz.quaternion.identity();
       seg.add(a.raiz);                          // sem rotação extra: fica paralela ao marcador
       a.anc = anc; a.seg = seg; a.snap = true; a.visto = -1e9;
-      anc.onTargetFound = () => {
-        dica.style.display = 'none';
-        if (MANTER_SO_ULTIMA) arvores.forEach(o => { if (o !== a && o.seg) { o.seg.visible = false; o.snap = true; o.parar(); } });
-      };
-      anc.onTargetLost = () => { if (!arvores.some(o => o.seg && o.seg.visible)) dica.style.display = 'block'; };
+      anc.onTargetFound = () => { dica.style.display = 'none'; };
+      anc.onTargetLost = () => { dica.style.display = 'block'; };
     });
 
     renderer.setAnimationLoop(null);
@@ -570,26 +503,15 @@ async function iniciarAR() {
     let t0 = performance.now();
     r.setAnimationLoop(() => {
       const t = performance.now(), dt = Math.min((t - t0) / 1000, 0.05); t0 = t;
-      const H = r.getDrawingBufferSize(_s).y;
+      const H = r.getDrawingBufferSize(_s).y, k = 1 - Math.exp(-dt * 12);
       arvores.forEach(a => {
         const g = a.anc.group;
         if (g.visible) {
           g.matrix.decompose(_p, _o, _e);
           if (a.snap) { a.seg.position.copy(_p); a.seg.quaternion.copy(_o); a.seg.scale.copy(_e); a.snap = false; }
-          else {
-            // Estabilização adaptativa: tremores pequenos são quase ignorados,
-            // movimentos grandes do telemóvel são seguidos depressa mas sem saltos.
-            const larg = Math.max(_e.x, 1e-6);
-            const erroPos = a.seg.position.distanceTo(_p) / larg;              // em larguras do marcador
-            const erroRot = a.seg.quaternion.angleTo(_o) * 180 / Math.PI;      // em graus
-            const fP = THREE.MathUtils.smoothstep(erroPos, TREMOR_POS, SALTO_POS);
-            const fR = THREE.MathUtils.smoothstep(erroRot, TREMOR_ROT, SALTO_ROT);
-            const kP = 1 - Math.exp(-dt * (VEL_LENTA + (VEL_RAPIDA - VEL_LENTA) * fP));
-            const kR = 1 - Math.exp(-dt * (VEL_LENTA + (VEL_RAPIDA - VEL_LENTA) * fR));
-            a.seg.position.lerp(_p, kP); a.seg.scale.lerp(_e, kP); a.seg.quaternion.slerp(_o, kR);
-          }
+          else { a.seg.position.lerp(_p, k); a.seg.quaternion.slerp(_o, k); a.seg.scale.lerp(_e, k); }
           a.visto = t; a.seg.visible = true;
-        }   // sem target: a árvore fica onde estava (não desaparece)
+        } else if (t - a.visto > 1500) { a.seg.visible = false; a.snap = true; }
         a.atualizar(dt, cam, H); a.posicionarBotao(cam, true);
       });
       r.render(s, cam);
