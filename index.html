@@ -8,16 +8,15 @@
 html,body{touch-action:none;margin:0;width:100%;height:100%;overflow:hidden;background:#000;font-family:system-ui,sans-serif}
 canvas{display:block;touch-action:none}
 #aviso{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#cfd8c8;font-size:15px;text-align:center;padding:24px;z-index:20}
-#arContainer{position:fixed;inset:0;display:none;overflow:hidden;z-index:1;touch-action:none}
-#arContainer canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;display:none;z-index:1}
+body>canvas{position:fixed;inset:0;z-index:2}
 #overlay{position:fixed;inset:0;pointer-events:none;z-index:10}
 #overlay>*{pointer-events:auto}
 .btn{border:1px solid #cfd8c8;border-radius:999px;background:rgba(0,0,0,.65);color:#e9efe4;font-size:15px;font-family:inherit;white-space:nowrap;cursor:pointer;position:fixed;left:50%;transform:translateX(-50%);padding:14px 26px}
 .canto{transform:none;padding:10px 16px;font-size:14px}
 #botaoAR{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
-#voltar{top:calc(16px + env(safe-area-inset-top,0px));left:16px;display:none}
-#reposicionar{top:calc(64px + env(safe-area-inset-top,0px));left:16px;display:none}
-#linkBtn{top:calc(16px + env(safe-area-inset-top,0px));left:auto;right:16px;display:none}
+#linkBtn{top:calc(16px + env(safe-area-inset-top,0px));left:16px;display:none}
+#voltar{top:calc(16px + env(safe-area-inset-top,0px));left:auto;right:16px;display:none}
 #dica,#nota{position:fixed;left:50%;transform:translateX(-50%);display:none;padding:10px 18px;border-radius:999px;background:rgba(0,0,0,.6);color:#e9efe4;font-size:14px;text-align:center;max-width:80%}
 #dica{bottom:calc(28px + env(safe-area-inset-bottom,0px))}
 #nota{bottom:calc(90px + env(safe-area-inset-bottom,0px))}
@@ -25,18 +24,17 @@ canvas{display:block;touch-action:none}
 <script type="importmap">
 {"imports":{
 "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
-"mindar-image-three":"https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"}}
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 </head>
 <body>
 <div id="aviso">A carregar…</div>
-<div id="arContainer"></div>
+<video id="cam" playsinline muted autoplay></video>
 <div id="overlay">
   <button id="voltar" class="btn canto" type="button">Voltar</button>
-  <button id="reposicionar" class="btn canto" type="button">Reposicionar</button>
   <button id="linkBtn" class="btn canto" type="button">Website</button>
-  <div id="dica">Aponta a câmara para a imagem da árvore</div>
+  <div id="dica">Aponta a câmara ao QR code da árvore</div>
   <div id="nota"></div>
   <button id="botaoAR" class="btn" type="button">Ver no papel</button>
 </div>
@@ -50,7 +48,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // ================= CONFIGURAÇÃO =================
 // Para acrescentar uma árvore: copia um bloco, muda os nomes dos ficheiros
-// e o "alvo" (0 = 1.ª imagem do .mind, 1 = 2.ª, 2 = 3.ª).
+// e o "alvo" (0 = QR code da árvore 1, 1 = árvore 2, 2 = árvore 3).
 // O número de áudios define o número de manchas de partículas na copa (máx. 8), de cima para baixo.
 const ARVORES = [
   {
@@ -73,14 +71,12 @@ const ARVORES = [
   }
 ];
 const SITE = 'historias/';   // página do website do projeto (pasta 'historias' neste repositório). Usada quando uma árvore não tem link próprio.
-const MARCADOR = 'targets/targets.mind';   // um só ficheiro com todas as imagens, pela ordem dos alvos
 
 const N_AMOSTRAS = 40000;    // pontos gerados na superfície do modelo (servem para encontrar as folhas da copa)
 const TEMPO_REGRESSO = 1.5;  // segundos até as folhas e as partículas voltarem ao repouso
 const MANCHA_DESDE = 0.5;    // as manchas só existem acima desta altura (fração da altura da árvore)
 const TRONCO_ATE = 0.35;     // fração da altura abaixo da qual é tronco
 const ALTURA_AR = 0.9;       // altura da árvore em AR (largura do marcador = 1)
-const QUADROS_FIXAR = 10;    // em AR: nº de leituras do marcador que se fazem a média antes de fixar a árvore no ecrã
 const LIMITE_ARRASTO = 12;   // px: acima disto o gesto passa a rodar a árvore
 const VEL_GIRO = 0.25;       // rotação automática ligeira (rad/s)
 const N_FILAMENTOS = 1700;   // filamentos por mancha (70% visíveis em repouso, todos quando ativa)
@@ -97,11 +93,11 @@ const ZOOM_MIN = 0.4, ZOOM_MAX = 3;
 
 // ================= BASE =================
 const $ = id => document.getElementById(id);
-const aviso = $('aviso'), botaoAR = $('botaoAR'), voltar = $('voltar'), dica = $('dica'), nota = $('nota'), arC = $('arContainer'), overlay = $('overlay');
+const aviso = $('aviso'), botaoAR = $('botaoAR'), voltar = $('voltar'), dica = $('dica'), nota = $('nota'), cam = $('cam'), overlay = $('overlay');
 const _p = new THREE.Vector3(), _o = new THREE.Quaternion(), _e = new THREE.Vector3(), _v = new THREE.Vector3(), _s = new THREE.Vector2(), _q = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0);
-let arAtivo = false, carregado = false, autoRot = true, mindarAtivo = null;
+let arAtivo = false, carregado = false, autoRot = true, stream = null;
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
@@ -553,10 +549,14 @@ function ligarGestos(cam, ativas) {
 }
 
 // ================= AR =================
-// Quando o marcador de uma árvore é visto, faz-se a média de algumas leituras (sem tremer) e a árvore
-// fica FIXA no ecrã: já não depende do marcador, por isso podes afastar-te do papel. Só roda sozinha.
-let bloqueada = null, arvoreAtual = null;
-const reposicionar = $('reposicionar'), linkBtn = $('linkBtn');
+// Cada árvore tem um QR code com o endereço  .../?arvore=N  (N = 1, 2 ou 3).
+// Aponta-se a câmara ao QR: a árvore aparece FIXA no centro do ecrã, por cima da imagem da câmara.
+// Já não há seguimento do marcador, por isso não treme e podes afastar-te do papel.
+const sceneAR = new THREE.Scene();
+const camAR = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.01, 50);
+camAR.position.set(0, 0, 1.7);
+let arvoreAtual = null, mostrada = null;
+const linkBtn = $('linkBtn');
 
 function abrirLink() {
   const url = (arvoreAtual && arvoreAtual.cfg.link) || SITE;
@@ -564,6 +564,23 @@ function abrirLink() {
   window.open(url, '_blank');
 }
 linkBtn.addEventListener('click', abrirLink);
+
+function numeroDoQR(txt) {
+  const m = /arvore=(\d+)/i.exec(txt) || /^\s*(\d+)\s*$/.exec(txt);
+  return m ? parseInt(m[1], 10) - 1 : -1;
+}
+function mostrarArvore(i) {
+  const a = arvores[i];
+  if (!a || a === mostrada) return;
+  if (!a.pronta) return mostrarNota('A árvore ' + (i + 1) + ' não carregou' + (a.erro ? ': ' + (a.erro.message || a.erro) : ''), 5000);
+  if (mostrada) { mostrada.parar(); sceneAR.remove(mostrada.raiz); }
+  a.base = ALTURA_AR / a.alt; a.zoom = 1;
+  a.raiz.position.set(0, 0, 0); a.raiz.quaternion.identity();
+  sceneAR.add(a.raiz);
+  mostrada = a; arvoreAtual = a;
+  dica.style.display = 'none';
+  mostrarNota('Árvore ' + (i + 1) + '. Aponta a outro QR code para mudar de árvore.', 3500);
+}
 
 async function iniciarAR() {
   if (arAtivo || !carregado) return;
@@ -574,79 +591,47 @@ async function iniciarAR() {
       await fundo;
       nota.style.display = 'none';
     }
-    const prontas = arvores.filter(a => a.pronta);
     const falhadas = arvores.filter(a => a.erro).map(a => a.cfg.modelo + ' (' + (a.erro.message || a.erro) + ')');
     if (falhadas.length) mostrarNota('Não foi possível carregar: ' + falhadas.join('; '), 9000);
-    const { MindARThree } = await import('mindar-image-three');
-    arC.style.display = 'block';
-    const mindar = new MindARThree({ container: arC, imageTargetSrc: MARCADOR, uiLoading: 'no', uiScanning: 'no', uiError: 'no', filterMinCF: 0.0001, filterBeta: 1000, missTolerance: 10, warmupTolerance: 5 });
-    mindarAtivo = mindar;
-    const { renderer: r, scene: s, camera: cam } = mindar;
-    s.background = null; r.setClearColor(0x000000, 0);
-    luzes(s);
 
-    prontas.forEach(a => {
-      const anc = mindar.addAnchor(a.cfg.alvo);
-      const seg = new THREE.Group();            // posição fixa da árvore no ecrã (depois de fixada)
-      seg.visible = false; s.add(seg);
-      a.base = ALTURA_AR / a.alt; a.zoom = 1;
-      a.raiz.position.set(0, 0, 0); a.raiz.quaternion.identity();
-      seg.add(a.raiz);
-      a.anc = anc; a.seg = seg; a.am = null; a.visto = -1e9;
-      anc.onTargetFound = () => { if (a !== bloqueada) mostrarNota('Marcador ' + (a.cfg.alvo + 1) + ' detetado', 1200); };
-    });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    cam.srcObject = stream; cam.style.display = 'block';
+    await cam.play();
 
-    function fixar(a) {
-      if (bloqueada && bloqueada !== a) { bloqueada.seg.visible = false; bloqueada.parar(); }
-      const n = a.am.n;
-      a.seg.position.copy(a.am.pos).multiplyScalar(1 / n);
-      a.seg.scale.copy(a.am.esc).multiplyScalar(1 / n);
-      a.seg.quaternion.identity();              // em pé e virada para o ecrã
-      a.seg.visible = true; a.am = null;
-      bloqueada = a; arvoreAtual = a;
-      dica.style.display = 'none'; reposicionar.style.display = 'block';
-      mostrarNota('Árvore posicionada. Já podes afastar-te do papel.', 3500);
-    }
-    function reiniciar() {
-      if (bloqueada) { bloqueada.seg.visible = false; bloqueada.parar(); }
-      bloqueada = null; arvoreAtual = null;
-      prontas.forEach(a => { a.am = null; });
-      reposicionar.style.display = 'none'; dica.style.display = 'block';
-    }
-    reposicionar.onclick = reiniciar;
+    luzes(sceneAR);
+    renderer.setClearColor(0x000000, 0);
+    voltar.style.display = 'block'; dica.style.display = 'block';
+    ligarGestos(camAR, () => mostrada ? [mostrada] : []);
+
+    // veio de um QR lido com a câmara normal do telemóvel (?arvore=N)
+    const pedida = numeroDoQR(location.search);
+    if (pedida >= 0) mostrarArvore(pedida);
+
+    // leitura contínua de QR codes (sempre ativa: outro QR muda de árvore)
+    const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+    setInterval(() => {
+      if (!cam.videoWidth) return;
+      const k = Math.min(1, 720 / Math.max(cam.videoWidth, cam.videoHeight));
+      cv.width = Math.round(cam.videoWidth * k); cv.height = Math.round(cam.videoHeight * k);
+      cx.drawImage(cam, 0, 0, cv.width, cv.height);
+      const r = jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'attemptBoth' });
+      if (r && r.data) { const i = numeroDoQR(r.data); if (i >= 0) mostrarArvore(i); }
+    }, 250);
 
     renderer.setAnimationLoop(null);
-    renderer.domElement.style.display = 'none';
-    await mindar.start();
-    voltar.style.display = 'block'; dica.style.display = 'block';
-    ligarGestos(cam, () => bloqueada ? [bloqueada] : []);
-
     let t0 = performance.now();
-    r.setAnimationLoop(() => {
+    renderer.setAnimationLoop(() => {
       const t = performance.now(), dt = Math.min((t - t0) / 1000, 0.05); t0 = t;
-      const H = r.getDrawingBufferSize(_s).y;
-      prontas.forEach(a => {
-        if (a === bloqueada) return;            // fixa: ignora o marcador
-        const g = a.anc.group;
-        if (g.visible) {
-          g.matrix.decompose(_p, _o, _e);
-          if (!a.am) a.am = { n: 0, pos: new THREE.Vector3(), esc: new THREE.Vector3(), q: new THREE.Quaternion() };
-          a.am.n++; a.am.pos.add(_p); a.am.esc.add(_e);
-          a.visto = t;
-          if (a.am.n >= QUADROS_FIXAR) fixar(a);
-        } else if (a.am && t - a.visto > 400) a.am = null;   // perdeu o marcador antes de estabilizar
-      });
-      if (bloqueada) bloqueada.atualizar(dt, cam, H);
-      r.render(s, cam);
+      if (mostrada) mostrada.atualizar(dt, camAR, renderer.domElement.height);
+      renderer.render(sceneAR, camAR);
     });
   } catch (erro) {
     console.error(erro);
-    if (mindarAtivo) { try { await mindarAtivo.stop(); } catch (e) {} mindarAtivo = null; }
-    arC.style.display = 'none'; renderer.domElement.style.display = 'block';
-    mostrarNota('Não foi possível iniciar a realidade aumentada. Verifica a câmara, o marcador e a ligação.');
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    mostrarNota('Não foi possível usar a câmara. Verifica a permissão e a ligação.', 6000);
     voltar.style.display = 'none'; botaoAR.style.display = 'block';
-    arAtivo = false;
-    location.reload();
+    arAtivo = false; cam.style.display = 'none';
+    setTimeout(() => location.reload(), 3000);
   }
 }
 botaoAR.addEventListener('click', iniciarAR);
@@ -654,6 +639,7 @@ voltar.addEventListener('click', () => location.reload());
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  camAR.aspect = innerWidth / innerHeight; camAR.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
 
