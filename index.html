@@ -578,6 +578,7 @@ function mostrarArvore(i) {
   a.raiz.position.set(0, 0, 0); a.raiz.quaternion.identity();
   sceneAR.add(a.raiz);
   mostrada = a; arvoreAtual = a;
+  try { history.replaceState(null, '', '?arvore=' + (i + 1)); } catch (e) {}   // o botão Voltar e o regresso do website mantêm esta árvore
   dica.style.display = 'none';
   mostrarNota('Árvore ' + (i + 1) + '. Aponta a outro QR code para mudar de árvore.', 3500);
 }
@@ -648,9 +649,11 @@ addEventListener('resize', () => {
 let fundo = null;
 (async () => {
   try {
-    aviso.textContent = 'A carregar a árvore 1 de ' + arvores.length + '…';
-    await arvores[0].carregar();
-    const a = arvores[0];
+    // a árvore que abre primeiro é a do endereço (?arvore=N); sem isso, a 1.
+    const ini = Math.min(Math.max(numeroDoQR(location.search), 0), arvores.length - 1);
+    aviso.textContent = 'A carregar a árvore ' + (ini + 1) + ' de ' + arvores.length + '…';
+    await arvores[ini].carregar();
+    const a = arvores[ini];
     scene.add(a.raiz);
     a.base = 1;
     camera.position.set(0, a.alt * 0.05, a.alt * 1.7);
@@ -665,7 +668,8 @@ let fundo = null;
       renderer.render(scene, camera);
     });
     fundo = (async () => {
-      for (let i = 1; i < arvores.length; i++) {
+      for (let i = 0; i < arvores.length; i++) {
+        if (i === ini) continue;
         await new Promise(r => setTimeout(r, 150));
         try { await arvores[i].carregar(); } catch (e) { console.error(e); arvores[i].erro = e; }
       }
