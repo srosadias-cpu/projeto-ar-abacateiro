@@ -121,7 +121,7 @@ function mostrarNota(t) {
 // uMC[z] = (centro x, y, z da mancha z, raio); uZona[z] = intensidade 0..1 da mancha z
 // Cada filamento nasce numa folha, cresce para fora e termina num triângulo minúsculo e fino.
 const VERT_FIL = `attribute vec3 aDir; attribute vec3 aRand; attribute float aZona; attribute float aRank; attribute float aT; attribute float aS; attribute float aKind;
-uniform vec4 uMC[8]; uniform float uZona[8]; uniform float uTime, uScale, uEsc; uniform vec3 uVento;
+uniform vec4 uMC[8]; uniform vec4 uCopa; uniform float uZona[8]; uniform float uTime, uScale, uEsc; uniform vec3 uVento;
 varying vec3 vColor; varying float vAlpha; varying vec3 vBary; varying float vK;
 vec3 fil(vec3 root, vec3 dir, vec3 rnd, float t, float s, float R){
   float L=R*${FIL_COMP.toFixed(3)}*(.55+.45*(rnd.x*.5+.5))*(1.+.25*s);
@@ -160,6 +160,7 @@ void main(){
     vColor=mix(color,vec3(.86,.9,.8),.35); vAlpha=.85;
     vK=1.; vBary=aS<-.5?vec3(1.,0.,0.):(aS>.5?vec3(0.,1.,0.):vec3(0.,0.,1.));
   }
+  vAlpha*=smoothstep(uCopa.y,uCopa.y+R*.35,P.y);         // nada junto ao tronco: só na copa
   gl_Position=projectionMatrix*vec4(v,1.);
 }`;
 // Triângulos só delineados: descarta o interior usando coordenadas baricêntricas
@@ -365,6 +366,7 @@ class Arvore {
         rd.normalize();
         const flut = Rm * (0.15 + 0.5 * Math.random()), j = Rm * 0.25;
         const rx = x + rd.x * flut + rnd() * j, ry = y + rd.y * flut + rnd() * j, rz = zz + rd.z * flut + rnd() * j;
+        if (ry < ty + 0.06 * altCopa) continue;                 // nada perto do tronco
         mnZ.min(_v.set(rx, ry, rz)); mxZ.max(_v);
         cj.copy(cor0).lerp(leaf, MISTURA_FOLHA).offsetHSL(0, 0, rnd() * 0.03);
         // direção: para fora da copa, com dispersão
@@ -372,6 +374,7 @@ class Arvore {
         dv.x += rnd() * 0.5; dv.y += rnd() * 0.5; dv.z += rnd() * 0.5;
         if (dv.lengthSq() < 1e-9) dv.copy(rd);
         dv.normalize();
+        if (dv.y < -0.1) { dv.y = -0.1; dv.normalize(); }     // os filamentos não descem para o tronco
         FR.push(rx, ry, rz); FC.push(cj.r, cj.g, cj.b); FZ.push(z); FD.push(dv.x, dv.y, dv.z);
         FO.push(rnd(), rnd(), rnd()); FK.push(k / N_FILAMENTOS);
         k++;
