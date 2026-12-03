@@ -78,11 +78,13 @@ const TRONCO_ATE = 0.35;     // fração da altura abaixo da qual é tronco
 const ALTURA_AR = 0.9;       // altura da árvore em AR (largura do marcador = 1)
 const LIMITE_ARRASTO = 12;   // px: acima disto o gesto passa a rodar a árvore
 const VEL_GIRO = 0.25;       // rotação automática ligeira (rad/s)
-const N_MANCHA = 9000;       // partículas por mancha (70% visíveis em repouso, todas quando ativa)
+const N_FILAMENTOS = 1800;   // filamentos por mancha (70% visíveis em repouso, todos quando ativa)
+const FIL_COMP = 0.6;        // comprimento dos filamentos, em fração do raio da mancha
+const LARGURA_LINHA = 1.0;   // espessura das linhas, em pixels
+const TRI_COMP = 0.09;       // comprimento do triângulo da ponta, em fração do raio da mancha
+const TRI_LARG = 0.012;      // largura da base do triângulo, em fração do raio da mancha
 const MANCHA_RAIO = 0.28;    // raio médio da mancha, em fração da largura da copa
-const MANCHA_SOLTA = 0.22;   // quanto as partículas se afastam das folhas (fração do raio da mancha)
-const CLARO = 0.2;           // quanto as cores das partículas são aclaradas em relação às folhas
-const TAMANHO_MANCHA = 0.0035; // tamanho de cada partícula, em fração da altura da árvore
+const CLARO = 0.2;           // quanto as cores dos filamentos são aclaradas em relação às folhas
 const MOVER_FATOR = 1.3;     // as folhas mexem-se numa zona com este múltiplo do raio da mancha
 const FORCA_VENTO = 0.22;    // amplitude do movimento das folhas e das partículas (fração do raio da mancha)
 const ZOOM_MIN = 0.4, ZOOM_MAX = 3;
@@ -114,32 +116,47 @@ function mostrarNota(t) {
 
 // ================= SHADERS =================
 // uMC[z] = (centro x, y, z da mancha z, raio); uZona[z] = intensidade 0..1 da mancha z
-const VERT_MANCHA = `attribute vec3 aRand; attribute float aZona; attribute float aRank;
-uniform vec4 uMC[8]; uniform float uZona[8]; uniform float uTime, uSizeOrb, uScale, uMinPx; uniform vec3 uVento;
+// Cada filamento nasce numa folha, cresce para fora e termina num triângulo minúsculo e fino.
+const VERT_FIL = `attribute vec3 aDir; attribute vec3 aRand; attribute float aZona; attribute float aRank; attribute float aT; attribute float aS; attribute float aKind;
+uniform vec4 uMC[8]; uniform float uZona[8]; uniform float uTime, uScale, uEsc; uniform vec3 uVento;
 varying vec3 vColor; varying float vAlpha;
+vec3 fil(vec3 root, vec3 dir, vec3 rnd, float t, float s, float R){
+  float L=R*${FIL_COMP.toFixed(3)}*(.55+.45*(rnd.x*.5+.5))*(1.+.4*s);
+  vec3 d=normalize(dir);
+  vec3 side=normalize(cross(d,vec3(0.,1.,.001))+vec3(.0001));
+  float sw=sin(uTime*.8+rnd.y*6.28);
+  float gust=.5+.5*sin(uTime*3.2-dot(root,uVento)/R*4.+rnd.z*2.);
+  vec3 p=root+d*L*t;
+  p+=side*L*.22*t*t*(rnd.z+sw*.4);                      // ondulação lateral suave
+  p.y-=L*.10*t*t;                                       // ligeira curvatura para baixo
+  p+=uVento*s*L*(.5+1.6*gust)*t*t;                      // soprado pelo vento
+  p+=vec3(sin(uTime*13.+rnd.x*9.),sin(uTime*15.+rnd.y*9.),sin(uTime*12.+rnd.z*9.))*L*.05*s*t;
+  return p;
+}
 void main(){
   int k=int(aZona); float s=uZona[k]; vec4 mc=uMC[k]; float R=mc.w;
-  if(aRank>.7+.3*s){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=0.; vColor=vec3(0.); vAlpha=0.; return; }
-  float t=uTime;
-  vec3 p=position;
-  // repouso: tremor muito suave
-  p+=aRand*R*.07*sin(t*.7+aRand.yzx*6.28)*(1.-s);
-  // ativa: as partículas deixam o repouso e são sopradas
-  vec3 rel=position-mc.xyz;
-  float ph=t*(1.4+.6*aRand.x)+aRand.y*6.28;
-  float gust=.5+.5*sin(t*2.4+dot(rel,vec3(1.,.7,1.3))/R*3.);
-  vec3 turb=vec3(sin(ph*1.3),cos(ph*.9),sin(ph*1.1+2.))*R*.12;
-  float trav=fract(t*(.18+.12*abs(aRand.z))+aRand.x*.5+.5);              // percurso ao longo do vento
-  p+=s*(uVento*R*${FORCA_VENTO.toFixed(3)}*(2.+3.*gust)+turb+uVento*R*1.6*trav*(.5+.5*gust));
-  float fade=mix(1.,sin(3.14159*trav),s);
-  vec4 mv=modelViewMatrix*vec4(p,1.);
-  gl_PointSize=max(uMinPx,uSizeOrb*uScale/max(-mv.z,.01));
-  gl_Position=projectionMatrix*mv;
-  vColor=min(color*(1.+s*.5),vec3(1.)); vAlpha=(.85+.15*s)*fade;
+  if(aRank>.7+.3*s){ gl_Position=vec4(2.,2.,2.,1.); vColor=vec3(0.); vAlpha=0.; return; }
+  float t=aT;
+  vec3 P=fil(position,aDir,aRand,t,s,R);
+  vec3 Pa=fil(position,aDir,aRand,max(t-.06,0.),s,R);
+  vec3 Pb=fil(position,aDir,aRand,min(t+.06,1.),s,R);
+  vec4 mv=modelViewMatrix*vec4(P,1.);
+  vec3 tv=normalize((modelViewMatrix*vec4(Pb-Pa,0.)).xyz+vec3(1e-6));
+  vec3 sd=normalize(vec3(-tv.y,tv.x,0.)+vec3(1e-4,0.,0.));
+  float px=max(-mv.z,.01)/uScale;                      // tamanho de 1 pixel no mundo, à distância do ponto
+  vec3 v=mv.xyz;
+  if(aKind<.5){
+    v+=sd*(${LARGURA_LINHA.toFixed(2)}*.5*px*(1.-.45*t))*aS;
+    vColor=mix(color,vec3(1.),.2*t); vAlpha=.5+.4*t;
+  } else {
+    v+=sd*max(uEsc*R*${TRI_LARG.toFixed(4)},.7*px)*aS;
+    if(abs(aS)<.5) v+=tv*max(uEsc*R*${TRI_COMP.toFixed(4)},5.*px);
+    vColor=mix(color,vec3(1.),.45); vAlpha=.95;
+  }
+  gl_Position=projectionMatrix*vec4(v,1.);
 }`;
-const FRAG_PONTOS = `varying vec3 vColor; varying float vAlpha;
-void main(){ vec2 q=gl_PointCoord-.5; float d=dot(q,q); if(d>.25) discard;
-  gl_FragColor=vec4(vColor,vAlpha*(1.-smoothstep(.12,.25,d)));
+const FRAG_FIL = `varying vec3 vColor; varying float vAlpha;
+void main(){ gl_FragColor=vec4(vColor,vAlpha);
   #include <colorspace_fragment>
 }`;
 
@@ -159,7 +176,7 @@ class Arvore {
       uCopa: { value: new THREE.Vector4() }, uZona: { value: Array(8).fill(0) },
       uMC: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
       uInv: { value: new THREE.Matrix4() }, uVento: { value: new THREE.Vector3(1, 0.12, 0.35).normalize() },
-      uScale: { value: 1 }, uTime: { value: 0 }, uSizeOrb: { value: 0 }, uMinPx: { value: 2 }
+      uScale: { value: 1 }, uTime: { value: 0 }, uEsc: { value: 1 }
     };
     this.btn = document.createElement('button');
     this.btn.className = 'tronco';
@@ -287,7 +304,7 @@ class Arvore {
 
     const W = Math.max(mx.x - mn.x, mx.z - mn.z), Rm = W * MANCHA_RAIO, R0 = W / 2 * 1.15;
     const altCopa = mx.y - ty, banda = altCopa / this.n;
-    const op = [], oc = [], oz = [], oo = [], orr = [];
+    const FR = [], FC = [], FZ = [], FD = [], FO = [], FK = [];
     const rnd = () => Math.random() * 2 - 1;
     this.manchas = [];
 
@@ -335,24 +352,26 @@ class Arvore {
       const centro = A.clone().addScaledVector(ou, Rm * 0.1);
       this.u.uMC.value[z].set(centro.x, centro.y, centro.z, Rm);
       const media = cand.length ? new THREE.Color(mr / cand.length, mg / cand.length, mb / cand.length) : new THREE.Color(0x4a8f3a);
-      const hsl = {}, cj = new THREE.Color();
-      for (let k = 0; k < N_MANCHA; k++) {
-        let x, y, zz, q = -1;
+      const hsl = {}, cj = new THREE.Color(), dv = new THREE.Vector3();
+      for (let k = 0; k < N_FILAMENTOS; k++) {
+        let x, y, zz;
         if (cand.length) {
-          q = cand[Math.floor(Math.random() * cand.length)];
+          const q = cand[Math.floor(Math.random() * cand.length)];
           x = P[q]; y = P[q + 1]; zz = P[q + 2];
-          cj.setRGB(C[q], C[q + 1], C[q + 2]);          // cor da folha de onde parte a partícula
+          cj.setRGB(C[q], C[q + 1], C[q + 2]);          // cor da folha onde o filamento nasce
         } else {
           x = A.x + rnd() * Rm * 0.5; y = A.y + rnd() * Rm * 0.5; zz = A.z + rnd() * Rm * 0.5;
           cj.copy(media);
         }
-        // afasta a partícula das folhas: deslocamento para fora + dispersão
-        const solta = Rm * MANCHA_SOLTA * (0.2 + Math.random() ** 2 * 1.6), j = Rm * 0.12;
-        op.push(x + ou.x * solta + rnd() * j, y + ou.y * solta + rnd() * j, zz + ou.z * solta + rnd() * j);
-        cj.getHSL(hsl); hsl.s = Math.min(1, hsl.s * 1.05);
-        cj.setHSL(hsl.h, hsl.s, Math.min(0.85, hsl.l * (1 + CLARO) + CLARO * 0.3 + rnd() * 0.04));
-        oc.push(cj.r, cj.g, cj.b); oz.push(z);
-        oo.push(rnd(), rnd(), rnd()); orr.push(k / N_MANCHA);
+        cj.getHSL(hsl);
+        cj.setHSL(hsl.h, Math.min(1, hsl.s * 1.05), Math.min(0.85, hsl.l * (1 + CLARO) + CLARO * 0.3 + rnd() * 0.04));
+        // direção: a irradiar do centro da mancha, para fora, com dispersão
+        dv.set((x - A.x) / Rm, (y - A.y) / Rm, (zz - A.z) / Rm).multiplyScalar(0.6).addScaledVector(ou, 0.6);
+        dv.x += rnd() * 0.45; dv.y += rnd() * 0.45; dv.z += rnd() * 0.45;
+        if (dv.lengthSq() < 1e-9) dv.copy(ou);
+        dv.normalize();
+        FR.push(x, y, zz); FC.push(cj.r, cj.g, cj.b); FZ.push(z); FD.push(dv.x, dv.y, dv.z);
+        FO.push(rnd(), rnd(), rnd()); FK.push(k / N_FILAMENTOS);
       }
 
       // esfera invisível sobre a mancha: é nela que se toca
@@ -361,15 +380,41 @@ class Arvore {
       this.grupo.add(alvo); this.manchas.push(alvo);
     }
 
+    // Cada filamento: 3 segmentos (faixas finas viradas para a câmara) + 1 triângulo na ponta = 11 vértices
+    const NV = 11, nF = FZ.length;
+    const gp = new Float32Array(nF * NV * 3), gc = new Float32Array(nF * NV * 3), gd = new Float32Array(nF * NV * 3), go = new Float32Array(nF * NV * 3);
+    const gz = new Float32Array(nF * NV), gk = new Float32Array(nF * NV), gt = new Float32Array(nF * NV), gs = new Float32Array(nF * NV), gkind = new Float32Array(nF * NV);
+    const ix = new Uint32Array(nF * 21);
+    let vi = 0, ii = 0;
+    for (let f = 0; f < nF; f++) {
+      const base = vi;
+      const put = (t, sd, kind) => {
+        const o = vi++;
+        for (let c2 = 0; c2 < 3; c2++) { gp[o * 3 + c2] = FR[f * 3 + c2]; gc[o * 3 + c2] = FC[f * 3 + c2]; gd[o * 3 + c2] = FD[f * 3 + c2]; go[o * 3 + c2] = FO[f * 3 + c2]; }
+        gz[o] = FZ[f]; gk[o] = FK[f]; gt[o] = t; gs[o] = sd; gkind[o] = kind;
+      };
+      for (let j = 0; j < 4; j++) { put(j / 3, -1, 0); put(j / 3, 1, 0); }
+      for (let j = 0; j < 3; j++) {
+        const a0 = base + 2 * j, a1 = a0 + 1, b0 = a0 + 2, b1 = a0 + 3;
+        ix[ii++] = a0; ix[ii++] = a1; ix[ii++] = b1; ix[ii++] = a0; ix[ii++] = b1; ix[ii++] = b0;
+      }
+      put(1, -1, 1); put(1, 1, 1); put(1, 0, 1);
+      ix[ii++] = base + 8; ix[ii++] = base + 9; ix[ii++] = base + 10;
+    }
     const og = new THREE.BufferGeometry();
-    og.setAttribute('position', new THREE.Float32BufferAttribute(op, 3));
-    og.setAttribute('color', new THREE.Float32BufferAttribute(oc, 3));
-    og.setAttribute('aZona', new THREE.Float32BufferAttribute(oz, 1));
-    og.setAttribute('aRand', new THREE.Float32BufferAttribute(oo, 3));
-    og.setAttribute('aRank', new THREE.Float32BufferAttribute(orr, 1));
-    this.particulas = new THREE.Points(og, new THREE.ShaderMaterial({
-      uniforms: this.u, vertexShader: VERT_MANCHA, fragmentShader: FRAG_PONTOS,
-      vertexColors: true, transparent: true, depthWrite: false
+    og.setAttribute('position', new THREE.BufferAttribute(gp, 3));
+    og.setAttribute('color', new THREE.BufferAttribute(gc, 3));
+    og.setAttribute('aDir', new THREE.BufferAttribute(gd, 3));
+    og.setAttribute('aRand', new THREE.BufferAttribute(go, 3));
+    og.setAttribute('aZona', new THREE.BufferAttribute(gz, 1));
+    og.setAttribute('aRank', new THREE.BufferAttribute(gk, 1));
+    og.setAttribute('aT', new THREE.BufferAttribute(gt, 1));
+    og.setAttribute('aS', new THREE.BufferAttribute(gs, 1));
+    og.setAttribute('aKind', new THREE.BufferAttribute(gkind, 1));
+    og.setIndex(new THREE.BufferAttribute(ix, 1));
+    this.particulas = new THREE.Mesh(og, new THREE.ShaderMaterial({
+      uniforms: this.u, vertexShader: VERT_FIL, fragmentShader: FRAG_FIL,
+      vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide
     }));
     this.particulas.frustumCulled = false;
     this.grupo.add(this.particulas);
@@ -426,8 +471,7 @@ class Arvore {
     this.raiz.scale.setScalar(this.base * this.zoom);
     this.grupo.updateWorldMatrix(true, false);
     u.uInv.value.copy(this.grupo.matrixWorld).invert();
-    u.uMinPx.value = 1.8 * alturaPx / innerHeight;
-    u.uSizeOrb.value = TAMANHO_MANCHA * this.alt * this.raiz.scale.x;
+    u.uEsc.value = this.raiz.scale.x;
     u.uScale.value = alturaPx / (2 * Math.tan(cam.fov * Math.PI / 360));
     for (let z = 0; z < this.n; z++) {
       const alvo = this.ativa[z] ? 1 : 0;
