@@ -76,6 +76,7 @@ const MARCADOR = 'targets/targets.mind';   // um só ficheiro com todas as image
 
 const N_AMOSTRAS = 40000;    // pontos gerados na superfície do modelo (servem para encontrar as folhas da copa)
 const TEMPO_REGRESSO = 1.5;  // segundos até as folhas e as partículas voltarem ao repouso
+const MANCHA_DESDE = 0.5;    // as manchas só existem acima desta altura (fração da altura da árvore)
 const TRONCO_ATE = 0.35;     // fração da altura abaixo da qual é tronco
 const ALTURA_AR = 0.9;       // altura da árvore em AR (largura do marcador = 1)
 const LIMITE_ARRASTO = 12;   // px: acima disto o gesto passa a rodar a árvore
@@ -121,7 +122,7 @@ function mostrarNota(t) {
 // uMC[z] = (centro x, y, z da mancha z, raio); uZona[z] = intensidade 0..1 da mancha z
 // Cada filamento nasce numa folha, cresce para fora e termina num triângulo minúsculo e fino.
 const VERT_FIL = `attribute vec3 aDir; attribute vec3 aRand; attribute float aZona; attribute float aRank; attribute float aT; attribute float aS; attribute float aKind;
-uniform vec4 uMC[8]; uniform vec4 uCopa; uniform float uZona[8]; uniform float uTime, uScale, uEsc; uniform vec3 uVento;
+uniform vec4 uMC[8]; uniform float uPiso; uniform float uZona[8]; uniform float uTime, uScale, uEsc; uniform vec3 uVento;
 varying vec3 vColor; varying float vAlpha; varying vec3 vBary; varying float vK;
 vec3 fil(vec3 root, vec3 dir, vec3 rnd, float t, float s, float R){
   float L=R*${FIL_COMP.toFixed(3)}*(.55+.45*(rnd.x*.5+.5))*(1.+.25*s);
@@ -160,7 +161,7 @@ void main(){
     vColor=mix(color,vec3(.86,.9,.8),.35); vAlpha=.85;
     vK=1.; vBary=aS<-.5?vec3(1.,0.,0.):(aS>.5?vec3(0.,1.,0.):vec3(0.,0.,1.));
   }
-  vAlpha*=smoothstep(uCopa.y,uCopa.y+R*.35,P.y);         // nada junto ao tronco: só na copa
+  vAlpha*=smoothstep(uPiso,uPiso+R*.35,P.y);         // nada junto ao tronco: só na copa
   gl_Position=projectionMatrix*vec4(v,1.);
 }`;
 // Triângulos só delineados: descarta o interior usando coordenadas baricêntricas
@@ -191,7 +192,7 @@ class Arvore {
     this.u = {
       uCopa: { value: new THREE.Vector4() }, uZona: { value: Array(8).fill(0) },
       uMC: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uRZ: { value: Array(8).fill(1) },
-      uInv: { value: new THREE.Matrix4() }, uVento: { value: new THREE.Vector3(1, 0.12, 0.35).normalize() },
+      uInv: { value: new THREE.Matrix4() }, uPiso: { value: 0 }, uEixo: { value: 0 }, uVento: { value: new THREE.Vector3(1, 0.12, 0.35).normalize() },
       uScale: { value: 1 }, uTime: { value: 0 }, uEsc: { value: 1 }
     };
     this.btn = document.createElement('button');
@@ -212,7 +213,13 @@ class Arvore {
     g.updateMatrixWorld(true);
     const meshes = [];
     m.traverse(o => o.isMesh && meshes.push(o));
-    meshes.forEach(o => this.ventar(o));
+    // Só as folhas mexem: materiais com transparência/alfa ou com nome de folha. Se o modelo não
+    // distinguir, mexe tudo exceto o que tiver nome de tronco, casca ou ramo.
+    const nomeMau = /trunk|tronco|bark|casca|wood|madeira|stem|branch|ramo|galho/i, nomeFolha = /leaf|leaves|folha|foliage|frond|needle/i;
+    const nm = (o, mt) => o.name + ' ' + (mt.name || '');
+    const ehFolha = (o, mt) => !nomeMau.test(nm(o, mt)) && (nomeFolha.test(nm(o, mt)) || mt.alphaTest > 0 || mt.transparent || !!mt.alphaMap);
+    const haFolhas = meshes.some(o => [].concat(o.material).some(mt => ehFolha(o, mt)));
+    meshes.forEach(o => this.ventar(o, mt => haFolhas ? ehFolha(o, mt) : !nomeMau.test(nm(o, mt))));
     this.criarManchas(meshes);
     this.grupo.position.y = -this.alt / 2;   // pivô de rotação no centro da árvore
     this.pronta = true;
@@ -220,17 +227,18 @@ class Arvore {
 
   // As folhas da copa, na zona de cada mancha ativa, balançam como se fossem sopradas.
   // O modelo nunca se desfaz: só os vértices se deslocam um pouco.
-  ventar(o) {
+  ventar(o, serFolha) {
     const u = this.u, V = FORCA_FOLHAS.toFixed(3);
     [].concat(o.material).forEach(mt => {
+      if (!serFolha(mt)) return;      // casca, tronco e ramos ficam sempre sólidos e parados
       mt.onBeforeCompile = sh => {
         Object.assign(sh.uniforms, u);
-        sh.vertexShader = 'uniform mat4 uInv; uniform vec4 uCopa; uniform vec4 uMC[8]; uniform float uRZ[8]; uniform float uZona[8]; uniform float uTime; uniform vec3 uVento;\n' +
+        sh.vertexShader = 'uniform mat4 uInv; uniform vec4 uCopa; uniform vec4 uMC[8]; uniform float uRZ[8]; uniform float uZona[8]; uniform float uTime; uniform float uPiso; uniform float uEixo; uniform vec3 uVento;\n' +
           sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   mat4 MT = uInv * modelMatrix;
   vec3 tp = (MT * vec4(transformed, 1.)).xyz;
-  if (tp.y > uCopa.y) {
+  if (tp.y > uPiso) {
     vec3 d = vec3(0.);
     for (int i = 0; i < 8; i++) {
       float zs = uZona[i];
@@ -243,6 +251,7 @@ class Arvore {
         d += zs * w * mc.w * ${V} * (uVento * (.5 + 1.2 * gust) + fl);
       }
     }
+    d *= smoothstep(uEixo, uEixo * 2.2, length(tp.xz - uCopa.xz));   // junto ao eixo (tronco, ramos grossos) não mexe
     transformed += (transpose(mat3(MT)) * d) / max(dot(MT[0].xyz, MT[0].xyz), 1e-6);
   }
 }`);
@@ -320,7 +329,9 @@ class Arvore {
     this.pBtn = new THREE.Vector3(ns ? sx / ns : cx, ty * 0.55, ns ? sz / ns : cz);
 
     const W = Math.max(mx.x - mn.x, mx.z - mn.z), Rm = W * MANCHA_RAIO, R0 = W / 2 * 1.15;
-    const altCopa = mx.y - ty, banda = altCopa / this.n;
+    const tyM = Math.max(ty, H * MANCHA_DESDE);              // as manchas começam mais acima, longe do tronco
+    this.u.uPiso.value = tyM; this.u.uEixo.value = W * 0.14;
+    const altCopa = mx.y - tyM, banda = altCopa / this.n;
     const FR = [], FC = [], FZ = [], FD = [], FO = [], FK = [];
     const rnd = () => Math.random() * 2 - 1;
     this.manchas = [];
@@ -328,7 +339,7 @@ class Arvore {
     const a3 = (mx.x - mn.x) / 2 || 1, b3 = (mx.y - mn.y) / 2 || 1, c3 = (mx.z - mn.z) / 2 || 1;
     for (let z = 0; z < this.n; z++) {
       // cada mancha espalha-se em volta de toda a sua zona da copa (a de cima cobre o topo, a de baixo a parte baixa)
-      const y0 = ty + z * banda, y1 = z === this.n - 1 ? mx.y + 1 : y0 + banda;
+      const y0 = tyM + z * banda, y1 = z === this.n - 1 ? mx.y + 1 : y0 + banda;
       const yc = (y0 + Math.min(y1, mx.y)) / 2;
 
       // folhas da superfície exterior da copa, nesta zona
@@ -366,7 +377,7 @@ class Arvore {
         rd.normalize();
         const flut = Rm * (0.15 + 0.5 * Math.random()), j = Rm * 0.25;
         const rx = x + rd.x * flut + rnd() * j, ry = y + rd.y * flut + rnd() * j, rz = zz + rd.z * flut + rnd() * j;
-        if (ry < ty + 0.06 * altCopa) continue;                 // nada perto do tronco
+        if (ry < tyM + 0.06 * altCopa) continue;                 // nada perto do tronco
         mnZ.min(_v.set(rx, ry, rz)); mxZ.max(_v);
         cj.copy(cor0).lerp(leaf, MISTURA_FOLHA).offsetHSL(0, 0, rnd() * 0.03);
         // direção: para fora da copa, com dispersão
