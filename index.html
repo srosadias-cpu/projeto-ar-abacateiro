@@ -12,13 +12,14 @@ canvas{display:block;touch-action:none}
 #arContainer canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #overlay{position:fixed;inset:0;pointer-events:none;z-index:10}
 #overlay>*{pointer-events:auto}
-.btn,.tronco{border:1px solid #cfd8c8;border-radius:999px;background:rgba(0,0,0,.65);color:#e9efe4;font-size:15px;font-family:inherit;white-space:nowrap;cursor:pointer}
-.btn{position:fixed;left:50%;transform:translateX(-50%);padding:14px 26px}
-.tronco{position:fixed;transform:translate(-50%,-50%);display:none;padding:10px 18px;font-size:14px}
+.btn{border:1px solid #cfd8c8;border-radius:999px;background:rgba(0,0,0,.65);color:#e9efe4;font-size:15px;font-family:inherit;white-space:nowrap;cursor:pointer;position:fixed;left:50%;transform:translateX(-50%);padding:14px 26px}
+.canto{transform:none;padding:10px 16px;font-size:14px}
 #botaoAR{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
-#voltar{top:calc(20px + env(safe-area-inset-top,0px));display:none}
+#voltar{top:calc(16px + env(safe-area-inset-top,0px));left:16px;display:none}
+#reposicionar{top:calc(64px + env(safe-area-inset-top,0px));left:16px;display:none}
+#linkBtn{top:calc(16px + env(safe-area-inset-top,0px));left:auto;right:16px;display:none}
 #dica,#nota{position:fixed;left:50%;transform:translateX(-50%);display:none;padding:10px 18px;border-radius:999px;background:rgba(0,0,0,.6);color:#e9efe4;font-size:14px;text-align:center;max-width:80%}
-#dica{top:calc(80px + env(safe-area-inset-top,0px))}
+#dica{bottom:calc(28px + env(safe-area-inset-bottom,0px))}
 #nota{bottom:calc(90px + env(safe-area-inset-bottom,0px))}
 </style>
 <script type="importmap">
@@ -32,7 +33,9 @@ canvas{display:block;touch-action:none}
 <div id="aviso">A carregar…</div>
 <div id="arContainer"></div>
 <div id="overlay">
-  <button id="voltar" class="btn" type="button">Voltar</button>
+  <button id="voltar" class="btn canto" type="button">Voltar</button>
+  <button id="reposicionar" class="btn canto" type="button">Reposicionar</button>
+  <button id="linkBtn" class="btn canto" type="button">Website</button>
   <div id="dica">Aponta a câmara para a imagem da árvore</div>
   <div id="nota"></div>
   <button id="botaoAR" class="btn" type="button">Ver no papel</button>
@@ -54,24 +57,22 @@ const ARVORES = [
     modelo: 'models/arvore1.glb',
     alvo: 0,
     audios: ['audio/arvore_abacateiro_1_1.mp3', 'audio/arvore_abacateiro_1_2.mp3'],   // 1 = mancha de cima (copa), 2 = mancha de baixo
-    link: '',                      // link do website (vazio = mostra "Website em construção")
-    textoBotao: 'Saber mais'
+    link: '',                      // link próprio desta árvore (vazio = usa SITE)
   },
   {
     modelo: 'models/arvore2.glb',
     alvo: 1,
     audios: ['audio/arvore_ailanthus_2_1.mp3', 'audio/arvore_ailanthus_2_2.mp3'],
     link: '',
-    textoBotao: 'Saber mais'
   },
   {
     modelo: 'models/arvore3.glb',
     alvo: 2,
     audios: ['audio/arvore_Bambu_3_1.mp3', 'audio/arvore_Bambu_3_2.mp3'],
     link: '',
-    textoBotao: 'Saber mais'
   }
 ];
+const SITE = 'historias/';   // página do website do projeto (pasta 'historias' neste repositório). Usada quando uma árvore não tem link próprio.
 const MARCADOR = 'targets/targets.mind';   // um só ficheiro com todas as imagens, pela ordem dos alvos
 
 const N_AMOSTRAS = 40000;    // pontos gerados na superfície do modelo (servem para encontrar as folhas da copa)
@@ -79,6 +80,7 @@ const TEMPO_REGRESSO = 1.5;  // segundos até as folhas e as partículas voltare
 const MANCHA_DESDE = 0.5;    // as manchas só existem acima desta altura (fração da altura da árvore)
 const TRONCO_ATE = 0.35;     // fração da altura abaixo da qual é tronco
 const ALTURA_AR = 0.9;       // altura da árvore em AR (largura do marcador = 1)
+const QUADROS_FIXAR = 10;    // em AR: nº de leituras do marcador que se fazem a média antes de fixar a árvore no ecrã
 const LIMITE_ARRASTO = 12;   // px: acima disto o gesto passa a rodar a árvore
 const VEL_GIRO = 0.25;       // rotação automática ligeira (rad/s)
 const N_FILAMENTOS = 1700;   // filamentos por mancha (70% visíveis em repouso, todos quando ativa)
@@ -113,9 +115,11 @@ function luzes(s) {
 }
 luzes(scene);
 
-function mostrarNota(t) {
+let notaTimer = 0;
+function mostrarNota(t, ms = 2500) {
   nota.textContent = t; nota.style.display = 'block';
-  setTimeout(() => nota.style.display = 'none', 2500);
+  clearTimeout(notaTimer);
+  notaTimer = setTimeout(() => nota.style.display = 'none', ms);
 }
 
 // ================= SHADERS =================
@@ -195,11 +199,6 @@ class Arvore {
       uInv: { value: new THREE.Matrix4() }, uPiso: { value: 0 }, uEixo: { value: 0 }, uVento: { value: new THREE.Vector3(1, 0.12, 0.35).normalize() },
       uScale: { value: 1 }, uTime: { value: 0 }, uEsc: { value: 1 }
     };
-    this.btn = document.createElement('button');
-    this.btn.className = 'tronco';
-    this.btn.textContent = cfg.textoBotao || 'Saber mais';
-    this.btn.onclick = () => cfg.link ? window.open(cfg.link, '_blank') : mostrarNota('Website em construção');
-    overlay.appendChild(this.btn);
   }
 
   async carregar() {
@@ -326,7 +325,6 @@ class Arvore {
     if (mn.x > mx.x) throw new Error('Não encontrei copa acima do tronco (ajusta TRONCO_ATE).');
     const cx = (mn.x + mx.x) / 2, cy = (mn.y + mx.y) / 2, cz = (mn.z + mx.z) / 2;
     this.u.uCopa.value.set(cx, ty, cz, this.n);
-    this.pBtn = new THREE.Vector3(ns ? sx / ns : cx, ty * 0.55, ns ? sz / ns : cz);
 
     const W = Math.max(mx.x - mn.x, mx.z - mn.z), Rm = W * MANCHA_RAIO, R0 = W / 2 * 1.15;
     const tyM = Math.max(ty, H * MANCHA_DESDE);              // as manchas começam mais acima, longe do tronco
@@ -500,15 +498,6 @@ class Arvore {
       this.forca[z] = f; u.uZona.value[z] = f;
     }
   }
-
-  posicionarBotao(cam, mostrar) {
-    if (!mostrar || !this.pBtn || !this.visivel()) { this.btn.style.display = 'none'; return; }
-    _v.copy(this.pBtn); this.grupo.localToWorld(_v); _v.project(cam);
-    if (_v.z > 1) { this.btn.style.display = 'none'; return; }
-    this.btn.style.display = 'block';
-    this.btn.style.left = (_v.x * 0.5 + 0.5) * innerWidth + 'px';
-    this.btn.style.top = (-_v.y * 0.5 + 0.5) * innerHeight + 'px';
-  }
 }
 
 const arvores = ARVORES.map(c => new Arvore(c));
@@ -564,6 +553,18 @@ function ligarGestos(cam, ativas) {
 }
 
 // ================= AR =================
+// Quando o marcador de uma árvore é visto, faz-se a média de algumas leituras (sem tremer) e a árvore
+// fica FIXA no ecrã: já não depende do marcador, por isso podes afastar-te do papel. Só roda sozinha.
+let bloqueada = null, arvoreAtual = null;
+const reposicionar = $('reposicionar'), linkBtn = $('linkBtn');
+
+function abrirLink() {
+  const url = (arvoreAtual && arvoreAtual.cfg.link) || SITE;
+  if (!url) return mostrarNota('Website em construção');
+  window.open(url, '_blank');
+}
+linkBtn.addEventListener('click', abrirLink);
+
 async function iniciarAR() {
   if (arAtivo || !carregado) return;
   arAtivo = true; botaoAR.style.display = 'none';
@@ -574,8 +575,8 @@ async function iniciarAR() {
       nota.style.display = 'none';
     }
     const prontas = arvores.filter(a => a.pronta);
-    const falhadas = arvores.filter(a => a.erro).map(a => a.cfg.modelo);
-    if (falhadas.length) mostrarNota('Não foi possível carregar: ' + falhadas.join(', '));
+    const falhadas = arvores.filter(a => a.erro).map(a => a.cfg.modelo + ' (' + (a.erro.message || a.erro) + ')');
+    if (falhadas.length) mostrarNota('Não foi possível carregar: ' + falhadas.join('; '), 9000);
     const { MindARThree } = await import('mindar-image-three');
     arC.style.display = 'block';
     const mindar = new MindARThree({ container: arC, imageTargetSrc: MARCADOR, uiLoading: 'no', uiScanning: 'no', uiError: 'no', filterMinCF: 0.0001, filterBeta: 1000, missTolerance: 10, warmupTolerance: 5 });
@@ -586,36 +587,56 @@ async function iniciarAR() {
 
     prontas.forEach(a => {
       const anc = mindar.addAnchor(a.cfg.alvo);
-      const seg = new THREE.Group();            // segue o marcador de forma suavizada
+      const seg = new THREE.Group();            // posição fixa da árvore no ecrã (depois de fixada)
       seg.visible = false; s.add(seg);
       a.base = ALTURA_AR / a.alt; a.zoom = 1;
       a.raiz.position.set(0, 0, 0); a.raiz.quaternion.identity();
-      seg.add(a.raiz);                          // sem rotação extra: fica paralela ao marcador
-      a.anc = anc; a.seg = seg; a.snap = true; a.visto = -1e9;
-      anc.onTargetFound = () => { dica.style.display = 'none'; };
-      anc.onTargetLost = () => { dica.style.display = 'block'; };
+      seg.add(a.raiz);
+      a.anc = anc; a.seg = seg; a.am = null; a.visto = -1e9;
+      anc.onTargetFound = () => { if (a !== bloqueada) mostrarNota('Marcador ' + (a.cfg.alvo + 1) + ' detetado', 1200); };
     });
+
+    function fixar(a) {
+      if (bloqueada && bloqueada !== a) { bloqueada.seg.visible = false; bloqueada.parar(); }
+      const n = a.am.n;
+      a.seg.position.copy(a.am.pos).multiplyScalar(1 / n);
+      a.seg.scale.copy(a.am.esc).multiplyScalar(1 / n);
+      a.seg.quaternion.identity();              // em pé e virada para o ecrã
+      a.seg.visible = true; a.am = null;
+      bloqueada = a; arvoreAtual = a;
+      dica.style.display = 'none'; reposicionar.style.display = 'block';
+      mostrarNota('Árvore posicionada. Já podes afastar-te do papel.', 3500);
+    }
+    function reiniciar() {
+      if (bloqueada) { bloqueada.seg.visible = false; bloqueada.parar(); }
+      bloqueada = null; arvoreAtual = null;
+      prontas.forEach(a => { a.am = null; });
+      reposicionar.style.display = 'none'; dica.style.display = 'block';
+    }
+    reposicionar.onclick = reiniciar;
 
     renderer.setAnimationLoop(null);
     renderer.domElement.style.display = 'none';
     await mindar.start();
     voltar.style.display = 'block'; dica.style.display = 'block';
-    ligarGestos(cam, () => prontas.filter(a => a.visivel()));
+    ligarGestos(cam, () => bloqueada ? [bloqueada] : []);
 
     let t0 = performance.now();
     r.setAnimationLoop(() => {
       const t = performance.now(), dt = Math.min((t - t0) / 1000, 0.05); t0 = t;
-      const H = r.getDrawingBufferSize(_s).y, k = 1 - Math.exp(-dt * 12);
+      const H = r.getDrawingBufferSize(_s).y;
       prontas.forEach(a => {
+        if (a === bloqueada) return;            // fixa: ignora o marcador
         const g = a.anc.group;
         if (g.visible) {
           g.matrix.decompose(_p, _o, _e);
-          if (a.snap) { a.seg.position.copy(_p); a.seg.quaternion.copy(_o); a.seg.scale.copy(_e); a.snap = false; }
-          else { a.seg.position.lerp(_p, k); a.seg.quaternion.slerp(_o, k); a.seg.scale.lerp(_e, k); }
-          a.visto = t; a.seg.visible = true;
-        } else if (t - a.visto > 1500) { a.seg.visible = false; a.snap = true; }
-        a.atualizar(dt, cam, H); a.posicionarBotao(cam, true);
+          if (!a.am) a.am = { n: 0, pos: new THREE.Vector3(), esc: new THREE.Vector3(), q: new THREE.Quaternion() };
+          a.am.n++; a.am.pos.add(_p); a.am.esc.add(_e);
+          a.visto = t;
+          if (a.am.n >= QUADROS_FIXAR) fixar(a);
+        } else if (a.am && t - a.visto > 400) a.am = null;   // perdeu o marcador antes de estabilizar
       });
+      if (bloqueada) bloqueada.atualizar(dt, cam, H);
       r.render(s, cam);
     });
   } catch (erro) {
@@ -650,11 +671,11 @@ let fundo = null;
     camera.lookAt(0, 0, 0);
     ligarGestos(camera, () => arAtivo ? [] : [a]);
     carregado = true; aviso.remove();
+    arvoreAtual = a; linkBtn.style.display = 'block';
     let t0 = performance.now();
     renderer.setAnimationLoop(() => {
       const t = performance.now(), dt = Math.min((t - t0) / 1000, 0.05); t0 = t;
       a.atualizar(dt, camera, renderer.domElement.height);
-      a.posicionarBotao(camera, !arAtivo);
       renderer.render(scene, camera);
     });
     fundo = (async () => {
