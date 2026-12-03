@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="pt">
 <head>
@@ -18,7 +17,11 @@ a{color:#e9efe4;border:1px solid #cfd8c8;border-radius:999px;padding:12px 22px;t
 <main>
 <h1>Website em construção</h1>
 <p>Em breve vais poder ler e partilhar histórias sobre as árvores.</p>
-<a href="../">Voltar à experiência</a>
+<a id="volta" href="../">Voltar à experiência</a>
+<script>
+var n=new URLSearchParams(location.search).get("arvore");
+if(n&&/^\d+$/.test(n))document.getElementById("volta").href="../?arvore="+n;
+</script>
 </main>
 </body>
 </html>
