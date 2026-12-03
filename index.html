@@ -562,8 +562,9 @@ function abrirLink() {
   const url = (arvoreAtual && arvoreAtual.cfg.link) || SITE;
   if (!url) return mostrarNota('Website em construção');
   const n = arvoreAtual ? arvores.indexOf(arvoreAtual) + 1 : 0;
-  const fim = (n && url === SITE) ? url + '?arvore=' + n : url;    // o website sabe de que árvore vieste
-  window.open(fim, '_blank');
+  // O website abre no mesmo separador (liberta a câmara) e sabe de que árvore vieste e se estavas em AR.
+  const fim = (n && url === SITE) ? url + '?arvore=' + n + (arAtivo ? '&ar=1' : '') : url;
+  if (url === SITE) location.href = fim; else window.open(fim, '_blank');
 }
 linkBtn.addEventListener('click', abrirLink);
 
@@ -580,7 +581,7 @@ function mostrarArvore(i) {
   a.raiz.position.set(0, 0, 0); a.raiz.quaternion.identity();
   sceneAR.add(a.raiz);
   mostrada = a; arvoreAtual = a;
-  try { history.replaceState(null, '', '?arvore=' + (i + 1)); } catch (e) {}   // o botão Voltar e o regresso do website mantêm esta árvore
+  try { history.replaceState(null, '', '?arvore=' + (i + 1) + '&ar=1'); } catch (e) {}   // o botão Voltar e o regresso do website mantêm esta árvore
   dica.style.display = 'none';
   mostrarNota('Árvore ' + (i + 1) + '. Aponta a outro QR code para mudar de árvore.', 3500);
 }
@@ -632,13 +633,19 @@ async function iniciarAR() {
     console.error(erro);
     if (stream) stream.getTracks().forEach(t => t.stop());
     mostrarNota('Não foi possível usar a câmara. Verifica a permissão e a ligação.', 6000);
+    const n0 = numeroDoQR(location.search);
     voltar.style.display = 'none'; botaoAR.style.display = 'block';
     arAtivo = false; cam.style.display = 'none';
-    setTimeout(() => location.reload(), 3000);
+    setTimeout(() => location.replace(location.pathname + (n0 >= 0 ? '?arvore=' + (n0 + 1) : '')), 3000);
   }
 }
 botaoAR.addEventListener('click', iniciarAR);
-voltar.addEventListener('click', () => location.reload());
+voltar.addEventListener('click', () => {
+  const n = numeroDoQR(location.search);
+  location.href = location.pathname + (n >= 0 ? '?arvore=' + (n + 1) : '');   // volta à pré-visualização da mesma árvore
+});
+// voltar atrás a partir do website: recarrega para retomar a experiência (a câmara foi libertada)
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -662,6 +669,7 @@ let fundo = null;
     camera.lookAt(0, 0, 0);
     ligarGestos(camera, () => arAtivo ? [] : [a]);
     carregado = true; aviso.remove();
+    if (/[?&]ar=1/.test(location.search)) setTimeout(iniciarAR, 100);   // regresso do website: retoma o AR sozinho
     arvoreAtual = a; linkBtn.style.display = 'block';
     let t0 = performance.now();
     renderer.setAnimationLoop(() => {
