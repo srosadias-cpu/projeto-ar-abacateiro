@@ -19,8 +19,7 @@ a{color:#e9efe4;border:1px solid #cfd8c8;border-radius:999px;padding:12px 22px;t
 <p>Em breve vais poder ler e partilhar histórias sobre as árvores.</p>
 <a id="volta" href="../">Voltar à experiência</a>
 <script>
-var n=new URLSearchParams(location.search).get("arvore");
-if(n&&/^\d+$/.test(n))document.getElementById("volta").href="../?arvore="+n;
+document.getElementById("volta").href="../"+location.search;
 </script>
 </main>
 </body>
