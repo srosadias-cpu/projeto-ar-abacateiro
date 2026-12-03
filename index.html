@@ -80,15 +80,15 @@ const TRONCO_ATE = 0.35;     // fração da altura abaixo da qual é tronco
 const ALTURA_AR = 0.9;       // altura da árvore em AR (largura do marcador = 1)
 const LIMITE_ARRASTO = 12;   // px: acima disto o gesto passa a rodar a árvore
 const VEL_GIRO = 0.25;       // rotação automática ligeira (rad/s)
-const N_FILAMENTOS = 1800;   // filamentos por mancha (70% visíveis em repouso, todos quando ativa)
+const N_FILAMENTOS = 1700;   // filamentos por mancha (70% visíveis em repouso, todos quando ativa)
 const FIL_COMP = 0.45;        // comprimento dos filamentos, em fração do raio da mancha
 const LARGURA_LINHA = 1.0;   // espessura das linhas, em pixels
 const TRI_COMP = 0.09;       // comprimento do triângulo da ponta, em fração do raio da mancha
 const TRI_LARG = 0.012;      // largura da base do triângulo, em fração do raio da mancha
-const MANCHA_RAIO = 0.22;    // raio médio da mancha, em fração da largura da copa
+const MANCHA_RAIO = 0.2;    // escala da mancha (afastamento e comprimento dos filamentos), em fração da largura da copa
 const COR_LINHA = 0x5b7a58;  // verde-escuro pálido das linhas
 const MISTURA_FOLHA = 0.3;   // quanto a cor da folha por baixo se mistura na cor da linha (0 a 1)
-const MOVER_FATOR = 1.3;     // as folhas mexem-se numa zona com este múltiplo do raio da mancha
+const MOVER_RAIO = 0.7;      // as folhas de cada zona mexem-se até esta distância do centro da zona (fração da largura da copa)
 const FORCA_FOLHAS = 0.05;   // amplitude do movimento das folhas ao vento (fração do raio da mancha)
 const ZOOM_MIN = 0.4, ZOOM_MAX = 3;
 
@@ -189,7 +189,7 @@ class Arvore {
     this.audios = cfg.audios.slice(0, this.n).reverse().map((src, z) => { const a = new Audio(src); a.loop = false; a.preload = 'auto'; a.onended = () => { this.ativa[z] = false; }; return a; });
     this.u = {
       uCopa: { value: new THREE.Vector4() }, uZona: { value: Array(8).fill(0) },
-      uMC: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+      uMC: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uRZ: { value: Array(8).fill(1) },
       uInv: { value: new THREE.Matrix4() }, uVento: { value: new THREE.Vector3(1, 0.12, 0.35).normalize() },
       uScale: { value: 1 }, uTime: { value: 0 }, uEsc: { value: 1 }
     };
@@ -220,11 +220,11 @@ class Arvore {
   // As folhas da copa, na zona de cada mancha ativa, balançam como se fossem sopradas.
   // O modelo nunca se desfaz: só os vértices se deslocam um pouco.
   ventar(o) {
-    const u = this.u, K = MOVER_FATOR.toFixed(2), V = FORCA_FOLHAS.toFixed(3);
+    const u = this.u, V = FORCA_FOLHAS.toFixed(3);
     [].concat(o.material).forEach(mt => {
       mt.onBeforeCompile = sh => {
         Object.assign(sh.uniforms, u);
-        sh.vertexShader = 'uniform mat4 uInv; uniform vec4 uCopa; uniform vec4 uMC[8]; uniform float uZona[8]; uniform float uTime; uniform vec3 uVento;\n' +
+        sh.vertexShader = 'uniform mat4 uInv; uniform vec4 uCopa; uniform vec4 uMC[8]; uniform float uRZ[8]; uniform float uZona[8]; uniform float uTime; uniform vec3 uVento;\n' +
           sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   mat4 MT = uInv * modelMatrix;
@@ -235,7 +235,7 @@ class Arvore {
       float zs = uZona[i];
       if (zs > .001) {
         vec4 mc = uMC[i];
-        float w = 1. - smoothstep(mc.w * .5 * ${K}, mc.w * ${K}, distance(tp, mc.xyz));
+        float w = 1. - smoothstep(uRZ[i] * .5, uRZ[i], distance(tp, mc.xyz));
         float ph = dot(tp - mc.xyz, vec3(1., .7, 1.3)) / mc.w * 3.;
         float gust = .5 + .5 * sin(uTime * 2. - dot(tp - mc.xyz, uVento) / mc.w * 3. + ph * .3);
         vec3 fl = vec3(sin(uTime * 6. + ph * 2.3), sin(uTime * 7. + ph * 1.7 + 1.), sin(uTime * 5.5 + ph * 2.9 + 2.)) * .25;
@@ -324,80 +324,65 @@ class Arvore {
     const rnd = () => Math.random() * 2 - 1;
     this.manchas = [];
 
+    const a3 = (mx.x - mn.x) / 2 || 1, b3 = (mx.y - mn.y) / 2 || 1, c3 = (mx.z - mn.z) / 2 || 1;
     for (let z = 0; z < this.n; z++) {
-      const y0 = ty + z * banda, ang0 = (z % 2 ? 1 : -1) * 0.5;   // zonas alternadas à esquerda/direita
-      let A;
-      if (z === this.n - 1) {
-        // mancha do topo: centrada na parte de cima da copa
-        let tx = 0, tz = 0, tn = 0;
-        for (let i = 0; i < P.length; i += 3) if (P[i + 1] > mx.y - 0.25 * altCopa) { tx += P[i]; tz += P[i + 2]; tn++; }
-        A = new THREE.Vector3(tn ? tx / tn : cx, mx.y - 0.04 * altCopa, tn ? tz / tn : cz);
-      } else {
-        let best = -1, bs = -1e9, any = -1, as = -1e9;
-        for (let i = 0; i < P.length; i += 3) {
-          const y = P[i + 1];
-          if (y < y0 || y > y0 + banda) continue;
-          const dx = P[i] - cx, dz = P[i + 2] - cz, r = Math.hypot(dx, dz);
-          if (r > as) { as = r; any = i; }
-          const ang = Math.atan2(dx, dz), da = Math.atan2(Math.sin(ang - ang0), Math.cos(ang - ang0));
-          if (Math.abs(da) < 0.45 && y > y0 + 0.2 * banda && y < y0 + 0.8 * banda && r > bs) { bs = r; best = i; }
-        }
-        const k0 = best >= 0 ? best : any;
-        A = k0 >= 0 ? new THREE.Vector3(P[k0], P[k0 + 1], P[k0 + 2]) : new THREE.Vector3(cx, y0 + banda / 2, cz + R0 * 0.8);
-      }
-      const ou = new THREE.Vector3(A.x - cx, A.y - cy, A.z - cz);
-      if (ou.lengthSq() < 1e-12) ou.set(0, 1, 0);
-      ou.normalize();
+      // cada mancha espalha-se em volta de toda a sua zona da copa (a de cima cobre o topo, a de baixo a parte baixa)
+      const y0 = ty + z * banda, y1 = z === this.n - 1 ? mx.y + 1 : y0 + banda;
+      const yc = (y0 + Math.min(y1, mx.y)) / 2;
 
-      // forma irregular: o raio da mancha varia com a direção (ruído suave)
-      const f1 = Math.random() * 6.28, f2 = Math.random() * 6.28, f3 = Math.random() * 6.28;
-      const raioEm = d => Rm * (0.75 + 0.35 * (0.5 * Math.sin(d.x * 3.1 + f1) + 0.3 * Math.sin(d.y * 4.3 + f2) + 0.2 * Math.sin(d.z * 5.1 + f3)));
-
-      // folhas da vizinhança (dentro da forma irregular, mais as que olham para fora)
+      // folhas da superfície exterior da copa, nesta zona
       const cand = [];
       let mr = 0, mg = 0, mb = 0;
       for (let i = 0; i < P.length; i += 3) {
-        if (P[i + 1] < ty) continue;
-        _v.set(P[i] - A.x, P[i + 1] - A.y, P[i + 2] - A.z);
-        const dist = _v.length();
-        if (dist < 1e-9) continue;
-        _v.multiplyScalar(1 / dist);
-        if (dist < raioEm(_v) && _v.dot(ou) * dist > -0.3 * Rm) { cand.push(i); mr += C[i]; mg += C[i + 1]; mb += C[i + 2]; }
+        const y = P[i + 1];
+        if (y < y0 || y >= y1) continue;
+        if (Math.hypot((P[i] - cx) / a3, (y - cy) / b3, (P[i + 2] - cz) / c3) > 0.8) { cand.push(i); mr += C[i]; mg += C[i + 1]; mb += C[i + 2]; }
       }
-
-      const centro = A.clone().addScaledVector(ou, Rm * 0.1);
-      this.u.uMC.value[z].set(centro.x, centro.y, centro.z, Rm);
+      this.u.uMC.value[z].set(cx, yc, cz, Rm);
+      this.u.uRZ.value[z] = W * MOVER_RAIO;
       const media = cand.length ? new THREE.Color(mr / cand.length, mg / cand.length, mb / cand.length) : new THREE.Color(0x4a8f3a);
+
+      // densidade irregular: há zonas mais cheias e zonas quase vazias (ruído suave)
+      const f1 = Math.random() * 6.28, f2 = Math.random() * 6.28, f3 = Math.random() * 6.28;
+      const dens = (x, y, zz) => Math.min(1, Math.max(0.05, 0.38 + 0.6 * (0.5 * Math.sin(x / W * 6.2 + f1) + 0.3 * Math.sin(y / W * 7.4 + f2) + 0.2 * Math.sin(zz / W * 5.3 + f3))));
+
       const cj = new THREE.Color(), dv = new THREE.Vector3(), rd = new THREE.Vector3(), leaf = new THREE.Color(), cor0 = new THREE.Color(COR_LINHA);
-      for (let k = 0; k < N_FILAMENTOS; k++) {
+      const mnZ = new THREE.Vector3(1e9, 1e9, 1e9), mxZ = new THREE.Vector3(-1e9, -1e9, -1e9);
+      for (let k = 0, tent = 0; k < N_FILAMENTOS && tent < N_FILAMENTOS * 12; tent++) {
         let x, y, zz;
         if (cand.length) {
           const q = cand[Math.floor(Math.random() * cand.length)];
           x = P[q]; y = P[q + 1]; zz = P[q + 2];
+          if (Math.random() > dens(x, y, zz)) continue;
           leaf.setRGB(C[q], C[q + 1], C[q + 2]);          // cor da folha por baixo (só tinge ligeiramente)
         } else {
-          x = A.x + rnd() * Rm * 0.5; y = A.y + rnd() * Rm * 0.5; zz = A.z + rnd() * Rm * 0.5;
+          x = cx + rnd() * a3; y = yc + rnd() * banda / 2; zz = cz + rnd() * c3;
           leaf.copy(media);
         }
-        // a raiz flutua afastada da copa, para fora (não toca nas folhas)
-        rd.set(x - cx, y - cy, zz - cz);
-        if (rd.lengthSq() < 1e-12) rd.copy(ou);
+        // a raiz flutua afastada da copa, na direção da normal do elipsoide da copa
+        rd.set((x - cx) / (a3 * a3), (y - cy) / (b3 * b3), (zz - cz) / (c3 * c3));
+        if (rd.lengthSq() < 1e-18) rd.set(0, 1, 0);
         rd.normalize();
-        const flut = Rm * (0.2 + 0.35 * Math.random()), j = Rm * 0.18;
-        const rx = x + rd.x * flut + ou.x * Rm * 0.1 + rnd() * j, ry = y + rd.y * flut + ou.y * Rm * 0.1 + rnd() * j, rz = zz + rd.z * flut + ou.z * Rm * 0.1 + rnd() * j;
+        const flut = Rm * (0.15 + 0.5 * Math.random()), j = Rm * 0.25;
+        const rx = x + rd.x * flut + rnd() * j, ry = y + rd.y * flut + rnd() * j, rz = zz + rd.z * flut + rnd() * j;
+        mnZ.min(_v.set(rx, ry, rz)); mxZ.max(_v);
         cj.copy(cor0).lerp(leaf, MISTURA_FOLHA).offsetHSL(0, 0, rnd() * 0.03);
-        // direção: a irradiar do centro da mancha, para fora da copa, com dispersão
-        dv.set(rx - A.x, ry - A.y, rz - A.z).multiplyScalar(0.5 / Rm).addScaledVector(rd, 0.7);
-        dv.x += rnd() * 0.4; dv.y += rnd() * 0.4; dv.z += rnd() * 0.4;
+        // direção: para fora da copa, com dispersão
+        dv.copy(rd).multiplyScalar(0.9);
+        dv.x += rnd() * 0.5; dv.y += rnd() * 0.5; dv.z += rnd() * 0.5;
         if (dv.lengthSq() < 1e-9) dv.copy(rd);
         dv.normalize();
         FR.push(rx, ry, rz); FC.push(cj.r, cj.g, cj.b); FZ.push(z); FD.push(dv.x, dv.y, dv.z);
         FO.push(rnd(), rnd(), rnd()); FK.push(k / N_FILAMENTOS);
+        k++;
       }
 
-      // esfera invisível sobre a mancha: é nela que se toca
-      const alvo = new THREE.Mesh(new THREE.SphereGeometry(Rm * 1.15, 12, 8), new THREE.MeshBasicMaterial({ visible: false }));
-      alvo.position.copy(A).addScaledVector(ou, Rm * 0.45); alvo.userData.zona = z;
+      // elipsoide invisível a cobrir a mancha: é nele que se toca
+      const alvo = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ visible: false }));
+      if (mnZ.x > mxZ.x) { mnZ.set(cx - a3, yc - banda / 2, cz - c3); mxZ.set(cx + a3, yc + banda / 2, cz + c3); }
+      alvo.position.set((mnZ.x + mxZ.x) / 2, (mnZ.y + mxZ.y) / 2, (mnZ.z + mxZ.z) / 2);
+      alvo.scale.set(Math.max((mxZ.x - mnZ.x) / 2, 1e-3), Math.max((mxZ.y - mnZ.y) / 2, 1e-3), Math.max((mxZ.z - mnZ.z) / 2, 1e-3));
+      alvo.userData.zona = z;
       this.grupo.add(alvo); this.manchas.push(alvo);
     }
 
