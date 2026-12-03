@@ -561,7 +561,9 @@ const linkBtn = $('linkBtn');
 function abrirLink() {
   const url = (arvoreAtual && arvoreAtual.cfg.link) || SITE;
   if (!url) return mostrarNota('Website em construção');
-  window.open(url, '_blank');
+  const n = arvoreAtual ? arvores.indexOf(arvoreAtual) + 1 : 0;
+  const fim = (n && url === SITE) ? url + '?arvore=' + n : url;    // o website sabe de que árvore vieste
+  window.open(fim, '_blank');
 }
 linkBtn.addEventListener('click', abrirLink);
 
