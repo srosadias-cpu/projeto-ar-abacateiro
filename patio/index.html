@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Conversas no Pátio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="pagina">
+
+  <!-- ============ JOGO DOS SONS ============ -->
+  <section class="jogo">
+    <h1 class="jogo__titulo">Queremos ouvir a tua experiência no pátio?<br>Joga e deixa aqui o teu som.</h1>
+
+    <!-- Os 12 sons. data-som = número do som (liga ao ficheiro em historias.js) -->
+    <ul class="sons" id="sons">
+      <li><button class="som" data-som="1"><img src="imagens/folha-1.png" alt=""><span>1. alegria</span></button></li>
+      <li><button class="som" data-som="2"><img src="imagens/folha-2.png" alt=""><span>2. resistência</span></button></li>
+      <li><button class="som" data-som="3"><img src="imagens/folha-3.png" alt=""><span>3. nostalgia</span></button></li>
+      <li><button class="som" data-som="4"><img src="imagens/folha-1.png" alt=""><span>4. leveza</span></button></li>
+      <li><button class="som" data-som="5"><img src="imagens/folha-2.png" alt=""><span>5. ansiedade</span></button></li>
+      <li><button class="som" data-som="6"><img src="imagens/folha-3.png" alt=""><span>6. serenidade</span></button></li>
+      <li><button class="som" data-som="7"><img src="imagens/folha-1.png" alt=""><span>7. criativo</span></button></li>
+      <li><button class="som" data-som="8"><img src="imagens/folha-2.png" alt=""><span>8. força</span></button></li>
+      <li><button class="som" data-som="9"><img src="imagens/folha-3.png" alt=""><span>9. paciência</span></button></li>
+      <li><button class="som" data-som="10"><img src="imagens/folha-1.png" alt=""><span>10. frescura</span></button></li>
+      <li><button class="som" data-som="11"><img src="imagens/folha-2.png" alt=""><span>11. inquietação</span></button></li>
+      <li><button class="som" data-som="12"><img src="imagens/folha-3.png" alt=""><span>12. abrigo</span></button></li>
+    </ul>
+
+    <!-- Mapa do pátio: os sons deixados aparecem dentro de #marcas -->
+    <div class="mapa" id="mapa">
+      <img class="mapa__fundo" src="imagens/mapa-patio.png" alt="Planta do pátio com as três árvores" draggable="false">
+      <div class="mapa__marcas" id="marcas"></div>
+    </div>
+    <p class="mensagem" id="mensagem-jogo" role="status">Toca numa palavra para ouvir. Arrasta-a para o pátio para deixares o teu som.</p>
+  </section>
+
+  <!-- ============ HISTÓRIAS ============ -->
+  <section class="historia">
+    <h2 class="historia__titulo">Conta-nos a tua história no pátio.</h2>
+    <form id="formulario" class="formulario">
+      <textarea name="texto" class="formulario__caixa" rows="8" minlength="10" maxlength="3000" required aria-label="A tua história no pátio"></textarea>
+      <!-- Armadilha anti-spam: invisível para pessoas. Não apagar. -->
+      <input type="text" name="site" class="armadilha" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button type="submit" class="formulario__enviar">enviar</button>
+      <p class="mensagem" id="mensagem-historia" role="status"></p>
+    </form>
+  </section>
+
+  <!-- ============ TEXTOS E IMAGENS ============ -->
+  <section class="texto texto--1">
+    <p>O Ailanthus altissíma ou Ailanto Chinês, outro nome como é conhecida esta espécie poderá descender de árvores plantadas nos séculos XIX ou XX nas imediações do Chiado e do Largo da Academia Nacional de Belas-Artes, numa época em que o ailanto era utilizado na arborização pública de Lisboa.<br>
+    Preservação em Ambiente Académico. Como os pátios interiores e recantos da faculdade funcionam como microclimas abrigados e espaços de liberdade criativa, árvores nascidas espontaneamente acabam muitas vezes por ser poupadas às limpezas urbanas habituais, atingindo o porte adulto ao lado de espécies cultivadas como o abacateiro.</p>
+  </section>
+
+  <img class="imagem imagem--desenho" src="imagens/desenho-patio.jpg" alt="Desenho do pátio com o ailanto, o abacateiro e o bambu" loading="lazy">
+
+  <section class="texto texto--2">
+    <p>Introdução da Persea americana em Portugal. Originária do sul do México e da América Central, o abacateiro foi disseminado pelo mundo pelos navegadores ibéricos a partir do século XVI. Embora o cultivo comercial em Portugal continental só tenha ganhado expressão no Algarve entre o final do século XX e o início do século XXI, vários exemplares foram historicamente plantados em pátios abrigados, jardins botânicos e quintas de Lisboa, beneficiando do microclima ameno e sem geadas da cidade.<br>
+    Presença no Campus. Atualmente, o abacateiro adulto existente no pátio da FBAUL funciona como um elemento de referência integrado na arquitetura histórica da faculdade, servindo ocasionalmente de inspiração para projetos artísticos e iniciativas ligadas à ecologia desenvolvidas pelos alunos.</p>
+    <p>O Bambu Multiplex em Portugal, difundiu-se a partir do século XIX e sobretudo durante o século XX como planta ornamental de eleição para pátios urbanos, claustros e sebes de privacidade. Ao contrário dos bambus do género Phyllostachys, o Bambusa multiplex não é invasor, pois forma touceiras fechadas que não alastram de forma descontrolada pelo subsolo.<br>
+    A presença desta espécie num canteiro estreito junto a muros e grelhas metálicas na FBAUL explica-se precisamente pelo seu hábito não invasor e porte médio, que permite criar uma cortina verde vertical sem danificar as estruturas antigas ou as canalizações do edifício.</p>
+  </section>
+
+  <img class="imagem imagem--colagem-1" src="imagens/colagem-1.jpg" alt="Fotografias do pátio da FBAUL com a escultura, o abacateiro e o bambu" loading="lazy">
+  <img class="imagem imagem--colagem-2" src="imagens/colagem-2.jpg" alt="Fotografias do bambu e do tronco do ailanto no pátio" loading="lazy">
+
+  <footer class="rodape">© Sandra Rosa Dias</footer>
+</div>
+
+<script type="module" src="pagina.js"></script>
+</body>
+</html>

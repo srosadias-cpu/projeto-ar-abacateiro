@@ -1,0 +1,253 @@
+/* =========================================================
+   Conversas no Pátio — estilo
+   Tudo é medido em "u": 1u = 1 px do teu frame do Figma (412 px).
+   Assim a página mantém as proporções do layout em qualquer telemóvel.
+   ========================================================= */
+
+:root {
+  --cor-fundo: #e8e6de;
+  --cor-rosa: #e9dcd8;       /* mapa e caixa de texto */
+  --cor-cinza: #d9d9d9;      /* fundo dos ícones */
+  --cor-texto: #000;
+  --cor-laranja: #f46836;
+
+  --letra: "Inter", system-ui, sans-serif;
+
+  --largura-max: 480px;      /* largura máxima em computador */
+  --u: calc(min(100vw, var(--largura-max)) / 412);
+
+  /* tamanhos de letra (com mínimos para não ficarem ilegíveis) */
+  --tamanho-titulo: max(16px, calc(17.5 * var(--u)));
+  --tamanho-texto: max(14px, calc(15 * var(--u)));
+  --tamanho-palavras: max(13px, calc(15.5 * var(--u)));
+  --tamanho-rodape: max(9px, calc(9 * var(--u)));
+
+  --margem-titulo: calc(24 * var(--u));
+  --margem: calc(42 * var(--u));
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
+  font-family: var(--letra);
+  -webkit-text-size-adjust: 100%;
+}
+
+.pagina {
+  max-width: var(--largura-max);
+  margin: 0 auto;
+  padding-top: calc(35 * var(--u));
+  overflow-x: hidden;
+}
+
+/* ---------- Jogo ---------- */
+.jogo__titulo {
+  margin: 0 calc(21 * var(--u)) 0 var(--margem-titulo);
+  padding-bottom: calc(16 * var(--u));
+  border-bottom: 1px solid var(--cor-texto);
+  font-size: var(--tamanho-titulo);
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+
+/* 4 colunas × 3 linhas, centradas como no Figma */
+.sons {
+  list-style: none;
+  margin: calc(23 * var(--u)) 0 0;
+  padding: 0 calc(44 * var(--u)) 0 calc(26 * var(--u));
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: calc(10 * var(--u));
+}
+
+.som {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: grab;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  touch-action: none;            /* deixa arrastar no telemóvel sem fazer scroll */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.som img {
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  min-width: 28px;
+  min-height: 28px;
+  padding: calc(2 * var(--u));
+  object-fit: contain;
+  border: 1px solid var(--cor-texto);
+  background: var(--cor-cinza);
+  pointer-events: none;
+}
+
+.som span {
+  margin-top: calc(4 * var(--u));
+  padding-bottom: calc(4 * var(--u));
+  font-size: var(--tamanho-palavras);
+  font-style: italic;
+  line-height: 1.2;
+  white-space: nowrap;
+  background: linear-gradient(var(--cor-laranja), var(--cor-laranja)) center bottom / calc(29 * var(--u)) 1px no-repeat;
+}
+
+.som.ativo img { outline: 2px solid var(--cor-laranja); outline-offset: 2px; }
+.som.a-tocar img { background: var(--cor-rosa); }
+
+/* ---------- Mapa ---------- */
+.mapa {
+  position: relative;
+  margin: calc(37 * var(--u)) var(--margem) 0;
+  aspect-ratio: 659 / 658;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.mapa.a-escolher { cursor: crosshair; }
+.mapa.alvo .mapa__fundo { filter: brightness(1.04); }
+
+.mapa__fundo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.mapa__marcas { position: absolute; inset: 0; }
+
+/* Cada som deixado: anel laranja com a folha por cima, como no design */
+.marca {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+.marca::after {
+  content: "";
+  position: absolute;
+  left: calc(-7.5 * var(--u)); top: calc(-7.5 * var(--u));
+  width: calc(15 * var(--u)); height: calc(15 * var(--u));
+  border: 1px solid var(--cor-laranja);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--cor-laranja) 0 calc(2.5 * var(--u)), transparent calc(3 * var(--u)));
+}
+.marca img {
+  position: absolute;
+  left: calc(-15 * var(--u)); top: calc(-28 * var(--u));
+  width: calc(14 * var(--u)); height: calc(14 * var(--u));
+  object-fit: contain;
+  pointer-events: none;
+}
+.marca::before {               /* área de toque maior */
+  content: "";
+  position: absolute;
+  left: -20px; top: -32px;
+  width: 40px; height: 44px;
+}
+.marca.nova::after { animation: pulsar 1.2s ease-out 2; }
+.marca.a-tocar::after { background-color: rgba(244, 104, 54, .25); }
+
+@keyframes pulsar {
+  0%   { box-shadow: 0 0 0 0 rgba(244, 104, 54, .6); }
+  100% { box-shadow: 0 0 0 14px rgba(244, 104, 54, 0); }
+}
+
+.fantasma {
+  position: fixed;
+  z-index: 10;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  object-fit: contain;
+  pointer-events: none;
+  opacity: .85;
+}
+
+/* ---------- Mensagens ---------- */
+.mensagem {
+  margin: calc(6 * var(--u)) var(--margem) 0;
+  min-height: 1.3em;
+  font-size: max(11px, calc(11 * var(--u)));
+  color: #6b6861;
+}
+.formulario .mensagem { margin: 0; }
+.mensagem--sucesso { color: #4a6b3a; }
+.mensagem--erro { color: #b23a1f; }
+
+/* ---------- Histórias ---------- */
+.historia { margin: calc(26 * var(--u)) var(--margem) 0; }
+
+.historia__titulo {
+  margin: 0 0 calc(17 * var(--u));
+  font-size: var(--tamanho-titulo);
+  font-weight: 400;
+}
+
+.formulario { display: grid; }
+
+.formulario__caixa {
+  width: 100%;
+  height: calc(150 * var(--u));
+  min-height: 130px;
+  padding: calc(10 * var(--u));
+  border: 1px solid var(--cor-texto);
+  border-radius: 0;
+  background: var(--cor-rosa);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;              /* 16px evita o zoom automático do iPhone */
+  line-height: 1.4;
+  resize: vertical;
+}
+.formulario__caixa:focus { outline: 2px solid var(--cor-laranja); outline-offset: 2px; }
+
+.formulario__enviar {
+  justify-self: end;
+  margin-top: calc(14 * var(--u));
+  padding: 0 0 calc(5 * var(--u));
+  border: 0;
+  background: linear-gradient(var(--cor-laranja), var(--cor-laranja)) right bottom / calc(41 * var(--u)) 1px no-repeat;
+  color: inherit;
+  font: inherit;
+  font-size: var(--tamanho-texto);
+  cursor: pointer;
+}
+.formulario__enviar:disabled { opacity: .4; }
+
+.armadilha { position: absolute; left: -9999px; }
+
+/* ---------- Textos e imagens ---------- */
+.texto {
+  margin: 0 var(--margem);
+  font-size: var(--tamanho-texto);
+  line-height: 1.2;
+}
+.texto p { margin: 0; }
+.texto p + p { margin-top: calc(36 * var(--u)); }
+
+.texto--1 { margin-top: calc(26 * var(--u)); }
+.texto--2 { margin: calc(26 * var(--u)) calc(52 * var(--u)) 0 calc(39 * var(--u)); }
+
+.imagem { display: block; width: 100%; height: auto; }
+.imagem--desenho { margin-top: calc(10 * var(--u)); }
+.imagem--colagem-1 { margin-top: calc(116 * var(--u)); }
+.imagem--colagem-2 { margin-top: calc(79 * var(--u)); }
+
+.rodape {
+  padding: calc(120 * var(--u)) 0 calc(30 * var(--u));
+  text-align: center;
+  font-size: var(--tamanho-rodape);
+}
