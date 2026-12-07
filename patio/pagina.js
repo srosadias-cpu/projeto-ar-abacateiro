@@ -2,7 +2,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 
 // ============ COLA AQUI OS TEUS DADOS DO SUPABASE ============
 // Supabase > Project Settings > API (ou "API Keys")
-const SUPABASE_URL = "https://gqtsnxfcljxghjapbmjd.supabase.co/rest/v1/";
+const SUPABASE_URL = "https://gqtsnxfcljxghjapbmjd.supabase.co";
 const SUPABASE_KEY = "sb_publishable_s5OULBZAdlWJDrNCV_t5ng_8U6hDBr0";
 // =============================================================
 
