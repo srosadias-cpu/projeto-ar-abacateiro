@@ -12,6 +12,9 @@
 <body>
 <div class="pagina">
 
+  <!-- Volta à experiência AR (retoma a mesma árvore) -->
+  <a class="voltar" id="voltar" href="../">← voltar à experiência</a>
+
   <!-- ============ JOGO DOS SONS ============ -->
   <section class="jogo">
     <h1 class="jogo__titulo">Queremos ouvir a tua experiência no pátio?<br>Joga e deixa aqui o teu som.</h1>
@@ -52,6 +55,11 @@
       <button type="submit" class="formulario__enviar">enviar</button>
       <p class="mensagem" id="mensagem-historia" role="status"></p>
     </form>
+
+    <!-- Histórias publicadas (as mais recentes primeiro), numa caixa com scroll -->
+    <div class="lista" id="lista" aria-label="Histórias partilhadas" tabindex="0">
+      <p class="lista__vazia">A carregar…</p>
+    </div>
   </section>
 
   <!-- ============ TEXTOS E IMAGENS ============ -->

@@ -186,20 +186,71 @@ mapa.addEventListener("click", (e) => {
 
 carregarSons();
 
+// Botão "voltar à experiência": volta à mesma árvore e retoma o AR
+document.getElementById("voltar").href = "../" + location.search;
+
 // =============================================================
-//  HISTÓRIAS (ficam à espera de aprovação)
+//  HISTÓRIAS (publicadas logo, sem palavrões)
 // =============================================================
 const formulario = document.getElementById("formulario");
 const msgHistoria = document.getElementById("mensagem-historia");
-const OBRIGADA = "Obrigada! A tua história vai ser lida antes de ser publicada.";
+const lista = document.getElementById("lista");
+const OBRIGADA = "Obrigada! A tua história já está no pátio.";
+const AVISO_PALAVRAS = "A tua história tem palavras que não podemos publicar. Podes reescrevê-la?";
+
+// Mesma lista que está no Supabase (supabase-publicar.sql). Se mudares uma, muda a outra.
+const PALAVROES = /\b(fod[aeio]\w*|fodas[e]?|caralh\w*|crl|krl|merd\w*|putas?|putedo|putefia|puta\w*|pqp|fdp|vtnc|cabr[ao]o|cabroes|cornos?|cornud\w*|paneleir\w*|panasc\w*|cona|conas|punhet\w*|broche|porra|cu|vadia|vagabund\w*|rameira|galderia|otari\w*|idiot\w*|estupid\w*|imbecil\w*|cretin\w*|atrasad[oa]s? mental\w*|retardad\w*|mongoloide\w*|fuck\w*|shit\w*|bitch\w*|cunt\w*|asshole\w*|bastard\w*|motherfuck\w*)\b/;
+
+function temPalavrao(texto) {
+  const limpo = texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return PALAVROES.test(limpo);
+}
+
+async function carregarHistorias() {
+  if (!configurado) { lista.innerHTML = '<p class="lista__vazia">Ainda não há histórias.</p>'; return; }
+  const { data, error } = await supabase
+    .from("historias")
+    .select("texto, criada_em")
+    .order("criada_em", { ascending: false })
+    .limit(100);
+
+  lista.innerHTML = "";
+  if (error) {
+    console.error(error);
+    lista.innerHTML = '<p class="lista__vazia">Não foi possível carregar as histórias.</p>';
+    return;
+  }
+  if (!data.length) {
+    lista.innerHTML = '<p class="lista__vazia">Ainda não há histórias. Sê a primeira pessoa a contar uma.</p>';
+    return;
+  }
+  for (const h of data) {
+    const art = document.createElement("article");
+    art.className = "partilha";
+    const p = document.createElement("p");
+    p.className = "partilha__texto";
+    p.textContent = h.texto;
+    const t = document.createElement("time");
+    t.className = "partilha__data";
+    t.dateTime = h.criada_em;
+    t.textContent = new Date(h.criada_em).toLocaleDateString("pt-PT", { day: "numeric", month: "long", year: "numeric" });
+    art.append(p, t);
+    lista.appendChild(art);
+  }
+}
 
 formulario.addEventListener("submit", async (e) => {
   e.preventDefault();
   const dados = new FormData(formulario);
+  const texto = (dados.get("texto") || "").trim();
 
   if (dados.get("site")) {            // bot apanhado pela armadilha
     formulario.reset();
     mensagem(msgHistoria, OBRIGADA, "sucesso");
+    return;
+  }
+  if (temPalavrao(texto)) {
+    mensagem(msgHistoria, AVISO_PALAVRAS, "erro");
     return;
   }
   if (!configurado) {
@@ -211,19 +262,25 @@ formulario.addEventListener("submit", async (e) => {
   botao.disabled = true;
   mensagem(msgHistoria, "A enviar…", "");
 
-  const { error } = await supabase.from("historias").insert({
-    texto: dados.get("texto").trim(),
-  });
+  const { error } = await supabase.from("historias").insert({ texto });
 
   botao.disabled = false;
   if (error) {
     console.error(error);
-    mensagem(msgHistoria, "Algo correu mal. (" + (error.message || error.code) + ")", "erro");
+    if (error.code === "23514" && /palavr/.test(error.message)) {
+      mensagem(msgHistoria, AVISO_PALAVRAS, "erro");
+    } else {
+      mensagem(msgHistoria, "Algo correu mal. (" + (error.message || error.code) + ")", "erro");
+    }
     return;
   }
   formulario.reset();
   mensagem(msgHistoria, OBRIGADA, "sucesso");
+  await carregarHistorias();
+  lista.scrollTop = 0;
 });
+
+carregarHistorias();
 
 function mensagem(el, texto, tipo) {
   el.textContent = texto;

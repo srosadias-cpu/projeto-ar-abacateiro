@@ -37,10 +37,23 @@ body {
 }
 
 .pagina {
+  position: relative;
   max-width: var(--largura-max);
   margin: 0 auto;
   padding-top: calc(35 * var(--u));
   overflow-x: hidden;
+}
+
+/* ---------- Voltar à experiência AR ---------- */
+.voltar {
+  position: absolute;
+  top: calc(8 * var(--u));
+  left: var(--margem-titulo);
+  padding: 4px 0 3px;
+  color: inherit;
+  font-size: max(12px, calc(12 * var(--u)));
+  text-decoration: none;
+  background: linear-gradient(var(--cor-laranja), var(--cor-laranja)) left bottom / 100% 1px no-repeat;
 }
 
 /* ---------- Jogo ---------- */
@@ -190,7 +203,7 @@ body {
   font-size: max(11px, calc(11 * var(--u)));
   color: #6b6861;
 }
-.formulario .mensagem { margin: 0; }
+.formulario .mensagem { margin: calc(14 * var(--u)) 0 0; }
 .mensagem--sucesso { color: #4a6b3a; }
 .mensagem--erro { color: #b23a1f; }
 
@@ -235,6 +248,48 @@ body {
 .formulario__enviar:disabled { opacity: .4; }
 
 .armadilha { position: absolute; left: -9999px; }
+
+/* Caixa com as histórias publicadas */
+.lista {
+  height: calc(260 * var(--u));
+  min-height: 220px;
+  margin-top: calc(18 * var(--u));
+  padding: 0 calc(12 * var(--u));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--cor-texto);
+  background: var(--cor-fundo);
+}
+.lista:focus { outline: 2px solid var(--cor-laranja); outline-offset: 2px; }
+
+.lista__vazia {
+  margin: calc(12 * var(--u)) 0;
+  font-size: var(--tamanho-texto);
+  color: #8c8b8b;
+}
+
+.partilha {
+  padding: calc(12 * var(--u)) 0;
+  border-bottom: 1px solid #c9c6bd;
+}
+.partilha:last-child { border-bottom: 0; }
+
+.partilha__texto {
+  margin: 0;
+  font-size: var(--tamanho-texto);
+  line-height: 1.3;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.partilha__data {
+  display: block;
+  margin-top: calc(6 * var(--u));
+  font-size: max(11px, calc(11 * var(--u)));
+  font-style: italic;
+  color: #8c8b8b;
+}
 
 /* ---------- Textos e imagens ---------- */
 .texto {
