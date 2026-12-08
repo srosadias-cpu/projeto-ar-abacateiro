@@ -98,7 +98,7 @@ async function deixarSom(som, x, y) {
     console.error(error);
     marca.remove();
     deixadosNestaVisita--;
-    mensagem(msgJogo, "Não foi possível guardar o som. Tenta outra vez.", "erro");
+    mensagem(msgJogo, "Não foi possível guardar o som. (" + (error.message || error.code) + ")", "erro");
   }
 }
 
@@ -218,7 +218,7 @@ formulario.addEventListener("submit", async (e) => {
   botao.disabled = false;
   if (error) {
     console.error(error);
-    mensagem(msgHistoria, "Algo correu mal. Tenta outra vez daqui a pouco.", "erro");
+    mensagem(msgHistoria, "Algo correu mal. (" + (error.message || error.code) + ")", "erro");
     return;
   }
   formulario.reset();
