@@ -12,11 +12,15 @@
 <body>
 <div class="pagina">
 
-  <!-- Volta à experiência AR (retoma a mesma árvore) -->
-  <a class="voltar" id="voltar" href="../">← voltar à experiência</a>
 
   <!-- ============ JOGO DOS SONS ============ -->
   <section class="jogo">
+    <!-- Parte preta do topo -->
+    <div class="topo">
+    <!-- Volta à experiência AR (retoma a mesma árvore) -->
+    <a class="voltar" id="voltar" href="../"><span class="voltar__icone" aria-hidden="true"><i></i><i></i><i></i></span>Voltar à experiência</a>
+    <span class="deco" aria-hidden="true"><i></i><i></i></span>
+
     <h1 class="jogo__titulo">Queremos ouvir a tua experiência no pátio?<br>Joga e deixa aqui o teu som.</h1>
     <!-- Explicação do jogo: muda o texto à vontade -->
     <p class="jogo__instrucoes">Toca numa palavra para ouvir o teu som. Escolhe a que melhor descreve o que sentes no pátio e arrasta-a para o sítio do mapa onde a sentiste. O teu som fica lá para quem vier depois.</p>
@@ -36,6 +40,7 @@
       <li><button class="som" data-som="11"><img src="imagens/folha-2.png" alt=""><span>11. inquietação</span></button></li>
       <li><button class="som" data-som="12"><img src="imagens/folha-3.png" alt=""><span>12. abrigo</span></button></li>
     </ul>
+    </div>
 
     <!-- Mapa do pátio: os sons deixados aparecem dentro de #marcas -->
     <div class="mapa" id="mapa">
