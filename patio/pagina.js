@@ -45,6 +45,24 @@ let somEscolhido = null;      // modo "toca na palavra, depois toca no mapa"
 let deixadosNestaVisita = 0;
 let audioAtual = null;
 let elementoATocar = null;
+let marcaSelecionada = null;
+
+// ---- quem pode mexer em quê ----
+// Cada telemóvel/computador tem uma chave secreta própria, guardada no browser.
+// Com ela, o visitante pode mover ou retirar os sons que ele próprio deixou.
+function chaveDoVisitante() {
+  try {
+    let c = localStorage.getItem("patio_dono");
+    if (!c) { c = crypto.randomUUID(); localStorage.setItem("patio_dono", c); }
+    return c;
+  } catch {
+    return (window.__patioDono ||= crypto.randomUUID());
+  }
+}
+const DONO = chaveDoVisitante();
+let senhaAdmin = null;                 // preenchida no modo de edição (?editar)
+const chave = () => senhaAdmin || DONO;
+const meusSons = new Set();            // ids dos sons deste visitante
 
 function tocar(som, elemento) {
   if (audioAtual) audioAtual.pause();
@@ -56,50 +74,171 @@ function tocar(som, elemento) {
   audioAtual.play().catch(() => {});
 }
 
-function desenharMarca({ som, x, y }, nova = false) {
-  const b = document.createElement("button");
+const podeEditar = (marca) => !!senhaAdmin || meusSons.has(marca._som.id);
+
+function selecionar(marca) {
+  if (marcaSelecionada && marcaSelecionada !== marca) marcaSelecionada.classList.remove("selecionada");
+  marcaSelecionada = marca;
+  marca?.classList.add("selecionada");
+}
+
+function atualizarEditavel(marca) {
+  marca.classList.toggle("editavel", podeEditar(marca));
+}
+
+function desenharMarca(s, nova = false) {
+  const b = document.createElement("div");
   b.className = "marca" + (nova ? " nova" : "");
-  b.style.left = x * 100 + "%";
-  b.style.top = y * 100 + "%";
-  b.setAttribute("aria-label", "Ouvir som " + som);
+  b._som = s;
+  b.style.left = s.x * 100 + "%";
+  b.style.top = s.y * 100 + "%";
+  b.tabIndex = 0;
+  b.setAttribute("role", "button");
+  b.setAttribute("aria-label", "Ouvir som " + s.som);
+
   const img = document.createElement("img");
-  img.src = folhaDe(som);
+  img.src = folhaDe(s.som);
   img.alt = "";
   b.appendChild(img);
-  b.addEventListener("click", (e) => { e.stopPropagation(); tocar(som, b); });
+
+  const x = document.createElement("button");
+  x.className = "marca__retirar";
+  x.type = "button";
+  x.setAttribute("aria-label", "Retirar este som");
+  x.textContent = "×";
+  x.addEventListener("pointerdown", (e) => e.stopPropagation());
+  x.addEventListener("click", (e) => { e.stopPropagation(); retirarSom(b); });
+  b.appendChild(x);
+
+  ligarMarca(b);
+  atualizarEditavel(b);
   marcas.appendChild(b);
   return b;
 }
 
+// tocar = ouvir (e selecionar, se for teu); arrastar = mover (se for teu)
+function ligarMarca(b) {
+  b.addEventListener("click", (e) => e.stopPropagation());
+  b.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tocar(b._som.som, b); if (podeEditar(b)) selecionar(b); }
+    if ((e.key === "Delete" || e.key === "Backspace") && podeEditar(b)) retirarSom(b);
+  });
+
+  b.addEventListener("pointerdown", (e) => {
+    if (e.button && e.button !== 0) return;
+    e.stopPropagation();
+    const inicioX = e.clientX, inicioY = e.clientY;
+    const antes = { x: b._som.x, y: b._som.y };
+    let aArrastar = false;
+    b.setPointerCapture(e.pointerId);
+
+    const mover = (ev) => {
+      if (!podeEditar(b)) return;
+      if (!aArrastar && Math.hypot(ev.clientX - inicioX, ev.clientY - inicioY) > 8) {
+        aArrastar = true;
+        b.classList.add("a-arrastar");
+      }
+      if (aArrastar) {
+        const r = mapa.getBoundingClientRect();
+        const x = Math.min(0.98, Math.max(0.02, (ev.clientX - r.left) / r.width));
+        const y = Math.min(0.98, Math.max(0.03, (ev.clientY - r.top) / r.height));
+        b.style.left = x * 100 + "%";
+        b.style.top = y * 100 + "%";
+      }
+    };
+
+    const largar = async (ev) => {
+      b.removeEventListener("pointermove", mover);
+      b.removeEventListener("pointerup", largar);
+      b.removeEventListener("pointercancel", largar);
+      b.classList.remove("a-arrastar");
+
+      if (!aArrastar) {
+        if (ev.type === "pointerup") {
+          tocar(b._som.som, b);
+          if (podeEditar(b)) selecionar(b === marcaSelecionada ? null : b);
+        }
+        return;
+      }
+      const x = +(parseFloat(b.style.left) / 100).toFixed(4);
+      const y = +(parseFloat(b.style.top) / 100).toFixed(4);
+      const ok = await moverSom(b, x, y);
+      if (!ok) {                                   // volta ao sítio onde estava
+        b.style.left = antes.x * 100 + "%";
+        b.style.top = antes.y * 100 + "%";
+      }
+    };
+
+    b.addEventListener("pointermove", mover);
+    b.addEventListener("pointerup", largar);
+    b.addEventListener("pointercancel", largar);
+  });
+}
+
+async function moverSom(b, x, y) {
+  if (!configurado || !b._som.id) { b._som.x = x; b._som.y = y; return true; }
+  const { data, error } = await supabase.rpc("mover_som", { p_id: b._som.id, p_chave: chave(), p_x: x, p_y: y });
+  if (error || !data) {
+    console.error(error);
+    mensagem(msgJogo, "Não foi possível mudar o som de sítio.", "erro");
+    return false;
+  }
+  b._som.x = x; b._som.y = y;
+  mensagem(msgJogo, "Som mudado de sítio.", "sucesso");
+  return true;
+}
+
+async function retirarSom(b) {
+  if (configurado && b._som.id) {
+    const { data, error } = await supabase.rpc("retirar_som", { p_id: b._som.id, p_chave: chave() });
+    if (error || !data) {
+      console.error(error);
+      mensagem(msgJogo, "Não foi possível retirar o som.", "erro");
+      return;
+    }
+  }
+  if (meusSons.delete(b._som.id) && deixadosNestaVisita > 0) deixadosNestaVisita--;
+  if (marcaSelecionada === b) marcaSelecionada = null;
+  b.remove();
+  mensagem(msgJogo, "Som retirado do pátio.", "");
+}
+
 async function carregarSons() {
   if (!configurado) return;
-  const { data, error } = await supabase
-    .from("sons_patio")
-    .select("som, x, y")
-    .order("criado_em", { ascending: false })
-    .limit(MAX_SONS_NO_MAPA);
+  const [{ data, error }, meus] = await Promise.all([
+    supabase.from("sons_patio").select("id, som, x, y")
+      .order("criado_em", { ascending: false }).limit(MAX_SONS_NO_MAPA),
+    supabase.rpc("meus_sons", { p_chave: DONO }),
+  ]);
   if (error) { console.error(error); return; }
+  (meus.data || []).forEach((r) => meusSons.add(typeof r === "object" ? r.meus_sons ?? r.id : r));
   data.reverse().forEach((s) => desenharMarca(s));
 }
 
 async function deixarSom(som, x, y) {
-  if (deixadosNestaVisita >= MAX_SONS_POR_VISITA) {
+  if (deixadosNestaVisita >= MAX_SONS_POR_VISITA && !senhaAdmin) {
     mensagem(msgJogo, "Já deixaste muitos sons. Obrigada!", "");
     return;
   }
   deixadosNestaVisita++;
-  const marca = desenharMarca({ som, x, y }, true);
+  const s = { id: null, som, x, y };
+  const marca = desenharMarca(s, true);
   tocar(som, marca);
-  mensagem(msgJogo, "O teu som ficou no pátio.", "sucesso");
+  mensagem(msgJogo, "O teu som ficou no pátio. Podes arrastá-lo para outro sítio, ou tocar nele e retirá-lo no ×.", "sucesso");
 
-  if (!configurado) return;
-  const { error } = await supabase.from("sons_patio").insert({ som, x, y });
+  if (!configurado) { s.id = "local-" + Math.random(); meusSons.add(s.id); atualizarEditavel(marca); return; }
+  const { data, error } = await supabase.from("sons_patio")
+    .insert({ som, x, y, dono: DONO }).select("id").single();
   if (error) {
     console.error(error);
     marca.remove();
     deixadosNestaVisita--;
     mensagem(msgJogo, "Não foi possível guardar o som. (" + (error.message || error.code) + ")", "erro");
+    return;
   }
+  s.id = data.id;
+  meusSons.add(s.id);
+  atualizarEditavel(marca);
 }
 
 // posição relativa (0 a 1) dentro do mapa, ou null se estiver fora
@@ -117,7 +256,7 @@ function escolher(botao) {
   mapa.classList.toggle("a-escolher", !!botao);
 }
 
-// ---- arrastar (rato e dedo) ----
+// ---- arrastar as palavras para o mapa (rato e dedo) ----
 botoes.forEach((botao) => {
   const som = +botao.dataset.som;
 
@@ -152,7 +291,6 @@ botoes.forEach((botao) => {
         const p = ev.type === "pointerup" && posicaoNoMapa(ev.clientX, ev.clientY);
         if (p) { escolher(null); deixarSom(som, p.x, p.y); }
       } else if (ev.type === "pointerup") {
-        // foi só um toque: ouvir e escolher
         tocar(som, botao);
         escolher(somEscolhido === som ? null : botao);
         if (somEscolhido) mensagem(msgJogo, "Agora toca no pátio para deixar o som, ou arrasta a palavra.", "");
@@ -164,7 +302,6 @@ botoes.forEach((botao) => {
     botao.addEventListener("pointercancel", largar);
   });
 
-  // teclado: Enter/Espaço ouve e escolhe
   botao.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -174,20 +311,52 @@ botoes.forEach((botao) => {
   });
 });
 
-// ---- tocar no mapa com um som escolhido ----
+// ---- tocar no mapa: deixa o som escolhido, ou tira a seleção ----
 mapa.addEventListener("click", (e) => {
-  if (!somEscolhido) return;
+  if (!somEscolhido) { selecionar(null); return; }
   const p = posicaoNoMapa(e.clientX, e.clientY);
   if (!p) return;
   const som = somEscolhido;
   escolher(null);
   deixarSom(som, p.x, p.y);
 });
+document.addEventListener("pointerdown", (e) => {
+  if (marcaSelecionada && !marcaSelecionada.contains(e.target)) selecionar(null);
+});
 
-carregarSons();
+// ---- modo de edição (só para ti): abre a página com ?editar no fim ----
+async function entrarModoEdicao() {
+  let senha = null;
+  try { senha = sessionStorage.getItem("patio_senha"); } catch {}
+  if (!senha) senha = prompt("Palavra-passe do modo de edição:");
+  if (!senha) return;
+  if (configurado) {
+    const { data, error } = await supabase.rpc("verificar_senha", { p_senha: senha });
+    if (error || !data) {
+      try { sessionStorage.removeItem("patio_senha"); } catch {}
+      alert("Palavra-passe errada.");
+      return;
+    }
+  }
+  try { sessionStorage.setItem("patio_senha", senha); } catch {}
+  senhaAdmin = senha;
+  document.body.classList.add("modo-edicao");
+  const aviso = document.createElement("div");
+  aviso.className = "aviso-edicao";
+  aviso.innerHTML = 'Modo de edição: podes mover e retirar qualquer som. <a href="?">Sair</a>';
+  aviso.querySelector("a").addEventListener("click", () => { try { sessionStorage.removeItem("patio_senha"); } catch {} });
+  document.body.appendChild(aviso);
+  marcas.querySelectorAll(".marca").forEach(atualizarEditavel);
+}
+
+carregarSons().then(() => {
+  if (new URLSearchParams(location.search).has("editar")) entrarModoEdicao();
+});
 
 // Botão "voltar à experiência": volta à mesma árvore e retoma o AR
-document.getElementById("voltar").href = "../" + location.search;
+const paramsAR = new URLSearchParams(location.search);
+paramsAR.delete("editar");
+document.getElementById("voltar").href = "../" + (paramsAR.toString() ? "?" + paramsAR : "");
 
 // =============================================================
 //  HISTÓRIAS (publicadas logo, sem palavrões)

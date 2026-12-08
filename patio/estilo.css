@@ -195,6 +195,33 @@ body {
   left: -20px; top: -32px;
   width: 40px; height: 44px;
 }
+/* sons que podes mover/retirar */
+.marca.editavel { touch-action: none; cursor: grab; }
+.marca.a-arrastar { cursor: grabbing; z-index: 5; }
+.marca.a-arrastar::after { transform: scale(1.4); }
+.marca.selecionada { z-index: 4; }
+.marca.selecionada::after { box-shadow: 0 0 0 3px rgba(244, 104, 54, .35); }
+
+/* botão × para retirar (aparece quando tocas num som teu) */
+.marca__retirar {
+  display: none;
+  position: absolute;
+  left: calc(9 * var(--u));
+  top: calc(-30 * var(--u));
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: var(--cor-preto);
+  color: var(--cor-branco);
+  font: inherit;
+  font-size: 16px;
+  line-height: 24px;
+  text-align: center;
+  cursor: pointer;
+}
+.marca.editavel.selecionada .marca__retirar { display: block; }
+
 .marca.nova::after { animation: pulsar 1.2s ease-out 2; }
 .marca.a-tocar::after { background-color: rgba(244, 104, 54, .25); }
 
@@ -340,3 +367,17 @@ body {
   text-align: center;
   font-size: var(--tamanho-rodape);
 }
+
+/* ---------- Modo de edição (só para ti: página?editar) ---------- */
+.aviso-edicao {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 20;
+  padding: 10px 16px;
+  background: var(--cor-preto);
+  color: var(--cor-branco);
+  font-size: 13px;
+  text-align: center;
+}
+.aviso-edicao a { color: var(--cor-laranja); margin-left: 8px; }
+body.modo-edicao { padding-bottom: 44px; }
