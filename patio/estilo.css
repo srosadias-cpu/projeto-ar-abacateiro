@@ -40,7 +40,7 @@ body {
   position: relative;
   max-width: var(--largura-max);
   margin: 0 auto;
-  padding-top: calc(35 * var(--u));
+  padding-top: calc(60 * var(--u));
   overflow-x: hidden;
 }
 
