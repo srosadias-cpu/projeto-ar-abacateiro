@@ -15,6 +15,8 @@
   <!-- ============ JOGO DOS SONS ============ -->
   <section class="jogo">
     <h1 class="jogo__titulo">Queremos ouvir a tua experiência no pátio?<br>Joga e deixa aqui o teu som.</h1>
+    <!-- Explicação do jogo: muda o texto à vontade -->
+    <p class="jogo__instrucoes">Toca numa palavra para ouvir o teu som. Escolhe a que melhor descreve o que sentes no pátio e arrasta-a para o sítio do mapa onde a sentiste. O teu som fica lá para quem vier depois.</p>
 
     <!-- Os 12 sons. data-som = número do som (liga ao ficheiro em historias.js) -->
     <ul class="sons" id="sons">
@@ -37,7 +39,7 @@
       <img class="mapa__fundo" src="imagens/mapa-patio.png" alt="Planta do pátio com as três árvores" draggable="false">
       <div class="mapa__marcas" id="marcas"></div>
     </div>
-    <p class="mensagem" id="mensagem-jogo" role="status">Toca numa palavra para ouvir. Arrasta-a para o pátio para deixares o teu som.</p>
+    <p class="mensagem" id="mensagem-jogo" role="status"></p>
   </section>
 
   <!-- ============ HISTÓRIAS ============ -->

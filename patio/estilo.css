@@ -19,7 +19,7 @@
   /* tamanhos de letra (com mínimos para não ficarem ilegíveis) */
   --tamanho-titulo: max(16px, calc(17.5 * var(--u)));
   --tamanho-texto: max(14px, calc(15 * var(--u)));
-  --tamanho-palavras: max(13px, calc(15.5 * var(--u)));
+  --tamanho-palavras: max(12px, calc(12.5 * var(--u)));
   --tamanho-rodape: max(9px, calc(9 * var(--u)));
 
   --margem-titulo: calc(24 * var(--u));
@@ -54,11 +54,18 @@ body {
 }
 
 
+.jogo__instrucoes {
+  margin: calc(10 * var(--u)) calc(24 * var(--u)) 0 var(--margem-titulo);
+  font-size: var(--tamanho-texto);
+  line-height: 1.2;
+  color: #8c8b8b;
+}
+
 /* 4 colunas × 3 linhas, centradas como no Figma */
 .sons {
   list-style: none;
-  margin: calc(23 * var(--u)) 0 0;
-  padding: 0 calc(44 * var(--u)) 0 calc(26 * var(--u));
+  margin: calc(25 * var(--u)) 0 0;
+  padding: 0 calc(27 * var(--u)) 0 calc(13 * var(--u));
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   row-gap: calc(10 * var(--u));
@@ -93,8 +100,8 @@ body {
 }
 
 .som span {
-  margin-top: calc(4 * var(--u));
-  padding-bottom: calc(4 * var(--u));
+  margin-top: calc(6 * var(--u));
+  padding-bottom: calc(5 * var(--u));
   font-size: var(--tamanho-palavras);
   font-style: italic;
   line-height: 1.2;
@@ -108,8 +115,8 @@ body {
 /* ---------- Mapa ---------- */
 .mapa {
   position: relative;
-  margin: calc(37 * var(--u)) var(--margem) 0;
-  aspect-ratio: 659 / 658;
+  margin: calc(30 * var(--u)) var(--margem) 0;
+  aspect-ratio: 661 / 660;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -247,7 +254,7 @@ body {
 .imagem--colagem-2 { margin-top: calc(79 * var(--u)); }
 
 .rodape {
-  padding: calc(120 * var(--u)) 0 calc(30 * var(--u));
+  padding: calc(38 * var(--u)) 0 calc(30 * var(--u));
   text-align: center;
   font-size: var(--tamanho-rodape);
 }
