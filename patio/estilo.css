@@ -389,7 +389,7 @@ body {
 .texto--2 { margin: calc(44 * var(--u)) calc(52 * var(--u)) 0 calc(39 * var(--u)); }
 
 .imagem { display: block; width: 100%; height: auto; }
-.imagem--desenho { margin-top: calc(-10 * var(--u)); }
+.imagem--desenho { margin-top: 0; }
 .texto--2 + .fim { margin-top: calc(28 * var(--u)); }
 .fim { padding-top: calc(79.5 * var(--u)); }
 .imagem--colagem-1 { margin-top: 0; }
