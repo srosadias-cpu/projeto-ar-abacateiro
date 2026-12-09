@@ -96,6 +96,11 @@ function desenharMarca(s, nova = false) {
   b.setAttribute("role", "button");
   b.setAttribute("aria-label", "Ouvir som " + s.som);
 
+  const num = document.createElement("span");
+  num.className = "marca__num";
+  num.textContent = s.som + ".";
+  b.appendChild(num);
+
   const img = document.createElement("img");
   img.src = folhaDe(s.som);
   img.alt = "";

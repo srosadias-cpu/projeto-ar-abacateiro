@@ -5,10 +5,10 @@
    ========================================================= */
 
 :root {
-  --cor-fundo: #e2e8de;      /* verde-acinzentado da página */
+  --cor-fundo: #e8e6de;      /* bege da página */
   --cor-preto: #000;
   --cor-branco: #fff;
-  --cor-rosa: #e6ddd8;       /* mapa */
+  --cor-rosa: #3a3a3a;       /* som a tocar (fundo do ícone) */
   --cor-cinza: #a9a2a2;      /* "voltar" e explicação */
   --cor-texto: #000;
   --cor-laranja: #f46836;    /* marcas no mapa */
@@ -26,7 +26,7 @@
 
   --margem-titulo: calc(24 * var(--u));
   --margem: calc(42 * var(--u));
-  --moldura: calc(5.5 * var(--u));   /* espessura da moldura das caixas */
+  --moldura: calc(6 * var(--u));   /* espessura da moldura das caixas */
 }
 
 * { box-sizing: border-box; }
@@ -43,6 +43,12 @@ body {
   max-width: var(--largura-max);
   margin: 0 auto;
   overflow-x: hidden;
+}
+
+/* ---------- Zonas pretas ---------- */
+.jogo, .historia, .fim {
+  background: var(--cor-preto);
+  color: var(--cor-branco);
 }
 
 /* ---------- Topo preto ---------- */
@@ -147,8 +153,8 @@ body {
 /* ---------- Mapa ---------- */
 .mapa {
   position: relative;
-  margin: calc(20.5 * var(--u)) var(--margem) 0;
-  aspect-ratio: 661 / 661;
+  margin: calc(40 * var(--u)) calc(41.5 * var(--u)) 0 calc(34 * var(--u));
+  aspect-ratio: 1 / 1;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -168,11 +174,10 @@ body {
   position: absolute;
   width: 0;
   height: 0;
-  border: 0;
-  padding: 0;
-  background: none;
   cursor: pointer;
+  outline: none;
 }
+/* anel laranja com ponto, no sítio onde o som foi deixado */
 .marca::after {
   content: "";
   position: absolute;
@@ -182,25 +187,46 @@ body {
   border-radius: 50%;
   background: radial-gradient(circle, var(--cor-laranja) 0 calc(2.5 * var(--u)), transparent calc(3 * var(--u)));
 }
+/* folha branca à esquerda do anel */
 .marca img {
   position: absolute;
-  left: calc(-15 * var(--u)); top: calc(-28 * var(--u));
+  left: calc(-25 * var(--u)); top: calc(-7 * var(--u));
   width: calc(14 * var(--u)); height: calc(14 * var(--u));
   object-fit: contain;
+  filter: brightness(0) invert(1);
   pointer-events: none;
 }
-.marca::before {
+/* número com ponto, antes da folha */
+.marca__num {
+  position: absolute;
+  right: calc(27 * var(--u));
+  top: 0;
+  transform: translateY(-50%);
+  color: var(--cor-branco);
+  font-size: max(10px, calc(10 * var(--u)));
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.marca::before {               /* área de toque maior */
   content: "";
   position: absolute;
-  left: -20px; top: -32px;
-  width: 40px; height: 44px;
+  left: -48px; top: -18px;
+  width: 62px; height: 36px;
 }
+
+/* só o círculo se mexe: onda ao ser deixado, e aumenta/diminui enquanto o som toca */
+.marca.nova::after { animation: pulsar 1.2s ease-out 2; }
+.marca.a-tocar::after { animation: respirar 1.1s ease-in-out infinite; }
+.marca.nova.a-tocar::after { animation: respirar 1.1s ease-in-out infinite, pulsar 1.2s ease-out 2; }
+.marca.selecionada::after,
+.marca:focus-visible::after { box-shadow: 0 0 0 3px rgba(244, 104, 54, .35); }
+
 /* sons que podes mover/retirar */
 .marca.editavel { touch-action: none; cursor: grab; }
 .marca.a-arrastar { cursor: grabbing; z-index: 5; }
-.marca.a-arrastar::after { transform: scale(1.4); }
+.marca.a-arrastar::after { transform: scale(1.3); }
 .marca.selecionada { z-index: 4; }
-.marca.selecionada::after { box-shadow: 0 0 0 3px rgba(244, 104, 54, .35); }
 
 /* botão × para retirar (aparece quando tocas num som teu) */
 .marca__retirar {
@@ -212,8 +238,8 @@ body {
   height: 24px;
   padding: 0;
   border: 0;
-  background: var(--cor-preto);
-  color: var(--cor-branco);
+  background: var(--cor-branco);
+  color: var(--cor-preto);
   font: inherit;
   font-size: 16px;
   line-height: 24px;
@@ -222,12 +248,13 @@ body {
 }
 .marca.editavel.selecionada .marca__retirar { display: block; }
 
-.marca.nova::after { animation: pulsar 1.2s ease-out 2; }
-.marca.a-tocar::after { background-color: rgba(244, 104, 54, .25); }
-
 @keyframes pulsar {
   0%   { box-shadow: 0 0 0 0 rgba(244, 104, 54, .6); }
   100% { box-shadow: 0 0 0 14px rgba(244, 104, 54, 0); }
+}
+@keyframes respirar {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.3); }
 }
 
 .fantasma {
@@ -238,22 +265,25 @@ body {
   margin: -17px 0 0 -17px;
   object-fit: contain;
   pointer-events: none;
-  opacity: .85;
+  opacity: .9;
+  filter: brightness(0) invert(1) drop-shadow(0 0 2px #000);
 }
 
 /* ---------- Mensagens ---------- */
 .mensagem {
-  margin: calc(6 * var(--u)) var(--margem) 0;
-  min-height: 1.3em;
+  margin: 0 var(--margem);
   font-size: max(11px, calc(11 * var(--u)));
-  color: #6b6861;
+  line-height: 1.3;
+  color: var(--cor-cinza);
 }
-.formulario .mensagem { margin: calc(14 * var(--u)) 0 0; }
-.mensagem--sucesso { color: #4a6b3a; }
-.mensagem--erro { color: #b23a1f; }
+.mensagem:not(:empty) { margin-top: calc(8 * var(--u)); }
+.formulario .mensagem { margin-left: 0; margin-right: 0; }
+.formulario .mensagem:not(:empty) { margin-top: calc(14 * var(--u)); }
+.mensagem--sucesso { color: #a9d39a; }
+.mensagem--erro { color: #ff9b85; }
 
 /* ---------- Histórias ---------- */
-.historia { margin: calc(25 * var(--u)) var(--margem) 0; }
+.historia { padding: calc(19 * var(--u)) var(--margem) calc(15.5 * var(--u)); }
 
 .historia__titulo {
   margin: 0 0 calc(19 * var(--u));
@@ -268,14 +298,15 @@ body {
   height: calc(150.5 * var(--u));
   min-height: 130px;
   padding: calc(12 * var(--u));
-  border: var(--moldura) solid var(--cor-preto);
+  border: var(--moldura) solid var(--cor-branco);
   border-radius: 0;
-  background: transparent;
-  color: inherit;
+  background: var(--cor-preto);
+  color: var(--cor-branco);
+  caret-color: var(--cor-branco);
   font: inherit;
   font-size: 16px;              /* 16px evita o zoom automático do iPhone */
   line-height: 1.4;
-  resize: vertical;
+  resize: none;
 }
 .formulario__caixa:focus { outline: 2px solid var(--cor-laranja); outline-offset: 2px; }
 
@@ -298,7 +329,7 @@ body {
   content: "";
   width: calc(13.5 * var(--u));
   height: calc(12.5 * var(--u));
-  background: var(--cor-preto);
+  background: var(--cor-branco);
 }
 .formulario__enviar:disabled { opacity: .4; }
 
@@ -313,19 +344,19 @@ body {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  border: var(--moldura) solid var(--cor-preto);
+  border: var(--moldura) solid var(--cor-branco);
 }
 .lista:focus { outline: 2px solid var(--cor-laranja); outline-offset: 2px; }
 
 .lista__vazia {
   margin: calc(12 * var(--u)) 0;
   font-size: var(--tamanho-texto);
-  color: #8a8585;
+  color: var(--cor-cinza);
 }
 
 .partilha {
   padding: calc(12 * var(--u)) 0;
-  border-bottom: 1px solid #b9bdb4;
+  border-bottom: 1px solid #444;
 }
 .partilha:last-child { border-bottom: 0; }
 
@@ -341,7 +372,7 @@ body {
   display: block;
   margin-top: calc(6 * var(--u));
   font-size: max(11px, calc(11 * var(--u)));
-  color: #8a8585;
+  color: var(--cor-cinza);
 }
 
 /* ---------- Textos e imagens ---------- */
@@ -354,22 +385,26 @@ body {
 .texto p + p { margin-top: calc(36 * var(--u)); }
 .texto--2 p + p { margin-right: calc(15 * var(--u)); }
 
-.texto--1 { margin-top: calc(34 * var(--u)); }
+.texto--1 { margin-top: calc(31 * var(--u)); }
 .texto--2 { margin: calc(44 * var(--u)) calc(52 * var(--u)) 0 calc(39 * var(--u)); }
 
 .imagem { display: block; width: 100%; height: auto; }
-.imagem--desenho { margin-top: calc(22 * var(--u)); }
-.imagem--colagem-1 { margin-top: calc(108 * var(--u)); }
-.imagem--colagem-2 { margin-top: calc(77 * var(--u)); }
+.imagem--desenho { margin-top: calc(-10 * var(--u)); }
+.texto--2 + .fim { margin-top: calc(28 * var(--u)); }
+.fim { padding-top: calc(79.5 * var(--u)); }
+.imagem--colagem-1 { margin-top: 0; }
+.imagem--colagem-2 { margin-top: calc(75 * var(--u)); }
 
 .rodape {
-  padding: calc(38 * var(--u)) 0 calc(30 * var(--u));
+  padding: calc(36 * var(--u)) 0 calc(30 * var(--u));
   text-align: center;
+  color: var(--cor-branco);
   font-size: var(--tamanho-rodape);
 }
 
 /* ---------- Modo de edição (só para ti: página?editar) ---------- */
 .aviso-edicao {
+  border-top: 1px solid var(--cor-branco);
   position: fixed;
   left: 0; right: 0; bottom: 0;
   z-index: 20;
